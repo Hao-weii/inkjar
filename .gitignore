@@ -1,0 +1,14 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# E2E test artifacts
+node_modules/
+tests/node_modules/
+tests/package.json
+tests/package-lock.json
+tests/*.pem
+tests/report.json
+tests/shots/

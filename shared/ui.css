@@ -1,0 +1,203 @@
+/* Inkjar 介面基礎樣式：依 DESIGN.md（Soft UI Evolution＋鋼筆藍） */
+@font-face {
+  font-family: "Inkjar Nunito";
+  src: url("../fonts/nunito-800.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inkjar Nunito";
+  src: url("../fonts/nunito-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --bg: #F2F4F8;          /* Paper Mist */
+  --card: #FFFFFF;        /* Cloud White */
+  --primary: #2F4A6D;     /* Fountain Blue */
+  --on-primary: #FFFFFF;
+  --tint: #DCE3EE;        /* Wash Blue */
+  --ink: #1F2A37;         /* Deep Ink */
+  --muted: #5F6B7A;       /* Slate */
+  --line: #DDE3EC;        /* Hairline Blue */
+  --alert: #B42318;
+  --alert-tint: #FDECEA;
+  --shadow: 0 2px 12px rgba(31, 42, 55, 0.07);
+  --radius-s: 12px;
+  --radius-m: 16px;
+  --radius-l: 20px;
+  --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --brand: "Inkjar Nunito", var(--font);
+  --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12171E;
+    --card: #1B222C;
+    --primary: #9DB5D6;
+    --on-primary: #10161E;
+    --tint: #26313F;
+    --ink: #E6EBF2;
+    --muted: #9AA6B5;
+    --line: #2C3644;
+    --alert: #FF9C8F;
+    --alert-tint: #3A1F1C;
+    --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.6 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.wordmark {
+  font-family: var(--brand);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color .15s, border-color .15s, filter .15s;
+}
+.btn:hover { border-color: var(--muted); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+
+.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+.btn-primary:hover { filter: brightness(1.12); border-color: var(--primary); }
+
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink);
+}
+.btn-ghost:hover { background: var(--tint); border-color: transparent; }
+
+.btn-danger { color: var(--alert); }
+.btn-danger:hover { border-color: var(--alert); background: var(--alert-tint); }
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.icon-btn:hover { background: var(--tint); }
+.icon-btn svg { width: 20px; height: 20px; }
+
+.field {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--card);
+}
+.field:hover { border-color: var(--muted); }
+select.field { padding-block: 0; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.card {
+  background: var(--card);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow);
+}
+
+/* 膠囊形分段切換 */
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--tint);
+}
+.segmented button {
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.segmented button[aria-selected="true"] {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(31, 42, 55, 0.12);
+}
+
+.status {
+  min-height: 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.status[data-tone="ok"] { color: var(--primary); }
+.status[data-tone="error"] { color: var(--alert); }
+
+.muted { color: var(--muted); }
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

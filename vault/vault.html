@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inkjar 收藏庫</title>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="vault.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="side">
+      <header class="side-head">
+        <div class="brand">
+          <img src="../icons/icon-32.png" alt="" width="24" height="24">
+          <h1><span class="wordmark">Inkjar</span> 收藏庫</h1>
+          <span class="count" id="count"></span>
+        </div>
+        <label class="visually-hidden" for="search">搜尋收藏</label>
+        <input class="field" id="search" type="search" placeholder="搜尋標題、內文、作者、標籤">
+        <div class="filters" role="radiogroup" aria-label="來源">
+          <input type="radio" name="source" id="src-all" value="all" checked><label for="src-all">全部</label>
+          <input type="radio" name="source" id="src-web" value="web"><label for="src-web">網頁</label>
+          <input type="radio" name="source" id="src-threads" value="threads"><label for="src-threads">Threads</label>
+        </div>
+        <div class="tags" id="tagFilter" aria-label="標籤篩選"></div>
+      </header>
+      <ul class="list" id="list" aria-label="收藏清單"></ul>
+      <footer class="side-foot">
+        <button class="btn btn-ghost" id="exportAll" type="button">匯出備份</button>
+        <button class="btn btn-ghost" id="importBtn" type="button">匯入備份</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <a class="btn btn-ghost" href="../options/options.html">設定</a>
+      </footer>
+    </aside>
+
+    <main class="detail" id="detail">
+      <div class="empty" id="empty">
+        <img src="../icons/icon-48.png" alt="" width="48" height="48">
+        <h2>收藏庫還是空的</h2>
+        <p>在任何網頁按瀏覽器工具列的 Inkjar，選「存入收藏庫」；或在 Threads 貼文旁的 Inkjar 按鈕選「存入收藏庫」。</p>
+      </div>
+
+      <article class="item" id="item" hidden>
+        <div class="item-head">
+          <label class="visually-hidden" for="itemTitle">標題</label>
+          <input class="item-title" id="itemTitle" type="text">
+          <p class="item-meta" id="itemMeta"></p>
+        </div>
+
+        <div class="item-actions">
+          <button class="btn btn-primary" id="download" type="button">下載</button>
+          <button class="btn" id="copy" type="button">複製 Markdown</button>
+          <a class="btn" id="openSource" target="_blank" rel="noopener noreferrer">開啟原文</a>
+          <button class="btn btn-ghost btn-danger" id="delete" type="button">刪除</button>
+          <span class="save-state" id="saveState" aria-live="polite"></span>
+        </div>
+
+        <div class="item-fields">
+          <label class="label" for="itemTags">標籤</label>
+          <input class="field" id="itemTags" type="text" placeholder="用逗號分隔，例如：AI, 讀書">
+          <label class="label" for="itemNote">筆記</label>
+          <textarea class="field note" id="itemNote" rows="2" placeholder="為什麼收藏這篇？"></textarea>
+        </div>
+
+        <div class="gallery" id="gallery" aria-label="離線保存的圖片"></div>
+
+        <div class="md-head">
+          <span class="label">Markdown</span>
+          <span class="muted" id="mdInfo"></span>
+        </div>
+        <label class="visually-hidden" for="itemMarkdown">Markdown 內容</label>
+        <textarea class="md" id="itemMarkdown" spellcheck="false"></textarea>
+      </article>
+      <p class="status floating" id="status" role="status" aria-live="polite"></p>
+    </main>
+  </div>
+  <script src="../shared/common.js"></script>
+  <script src="../shared/db.js"></script>
+  <script src="../shared/folder.js"></script>
+  <script src="vault.js"></script>
+</body>
+</html>

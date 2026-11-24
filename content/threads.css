@@ -1,0 +1,147 @@
+/* Inkjar on Threads：跟隨 Threads 的明暗主題，只在必要處加上玉綠色 */
+.mdv-post-btn {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  margin: 0 0 0 auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: inherit !important;
+  cursor: pointer !important;
+  flex: 0 0 auto !important;
+}
+.mdv-post-btn:hover { background: color-mix(in srgb, currentColor 9%, transparent) !important; }
+.mdv-post-btn:focus-visible { outline: 2px solid #2f6fd6 !important; outline-offset: 1px !important; }
+.mdv-post-btn svg { width: 20px !important; height: 20px !important; pointer-events: none !important; }
+.mdv-post-btn[data-downloaded="1"] { color: #2F4A6D !important; }
+.mdv-post-btn:focus-visible { outline-color: #2F4A6D !important; }
+.mdv-post-btn[data-busy="1"] { opacity: .5 !important; cursor: progress !important; }
+.mdv-post-btn .mdv-dot {
+  position: absolute !important;
+  top: 6px !important;
+  right: 6px !important;
+  width: 7px !important;
+  height: 7px !important;
+  border-radius: 50% !important;
+  background: #2F4A6D !important;
+  box-shadow: 0 0 0 2px var(--barcelona-primary-background, #fff) !important;
+  display: none !important;
+}
+.mdv-post-btn[data-saved="1"] .mdv-dot { display: block !important; }
+.mdv-post-btn[data-batched="1"] {
+  color: #fff !important;
+  background: #2F4A6D !important;
+}
+@media (prefers-color-scheme: dark) {
+  .mdv-post-btn[data-downloaded="1"] { color: #9DB5D6 !important; }
+}
+
+.mdv-fallback-bar {
+  display: flex !important;
+  justify-content: flex-end !important;
+  padding: 2px 0 !important;
+}
+
+#mdv-menu {
+  position: fixed !important;
+  z-index: 2147483646 !important;
+  min-width: 232px !important;
+  padding: 6px !important;
+  border: 1px solid rgba(20, 30, 45, .12) !important;
+  border-radius: 18px !important;
+  background: #fff !important;
+  color: #1F2A37 !important;
+  box-shadow: 0 12px 32px rgba(31, 42, 55, .16) !important;
+  font: 14px/1.4 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif !important;
+}
+.mdv-menu-item {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  width: 100% !important;
+  padding: 8px 10px !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  background: transparent !important;
+  color: inherit !important;
+  text-align: left !important;
+  font: inherit !important;
+  cursor: pointer !important;
+}
+.mdv-menu-item:hover, .mdv-menu-item:focus-visible { background: #F2F4F8 !important; outline: none !important; }
+.mdv-menu-item svg { width: 18px !important; height: 18px !important; flex: none !important; color: #2F4A6D !important; }
+.mdv-menu-text { display: flex !important; flex-direction: column !important; }
+.mdv-menu-text span { font-weight: 600 !important; }
+.mdv-menu-text small { font-size: 12px !important; color: #5F6B7A !important; }
+.mdv-menu-divider { height: 1px !important; margin: 4px 6px !important; background: rgba(20, 30, 45, .1) !important; }
+
+#mdv-toast {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 28px !important;
+  z-index: 2147483647 !important;
+  max-width: min(460px, calc(100vw - 32px)) !important;
+  padding: 10px 16px !important;
+  border-radius: 999px !important;
+  background: #1F2A37 !important;
+  color: #fff !important;
+  font: 14px/1.45 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .25) !important;
+  opacity: 0 !important;
+  transform: translate(-50%, 8px) !important;
+  transition: opacity .16s ease, transform .16s ease !important;
+  pointer-events: none !important;
+}
+#mdv-toast.mdv-show { opacity: 1 !important; transform: translate(-50%, 0) !important; }
+#mdv-toast[data-tone="ok"] { background: #2F4A6D !important; }
+#mdv-toast[data-tone="error"] { background: #B42318 !important; }
+
+#mdv-batch {
+  position: fixed !important;
+  right: 20px !important;
+  bottom: 20px !important;
+  z-index: 2147483645 !important;
+  width: 260px !important;
+  padding: 14px !important;
+  border-radius: 20px !important;
+  background: #fff !important;
+  color: #1F2A37 !important;
+  border: 1px solid rgba(20, 30, 45, .12) !important;
+  box-shadow: 0 16px 40px rgba(20, 30, 45, .22) !important;
+  font: 14px/1.45 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif !important;
+}
+.mdv-batch-head { display: flex !important; align-items: center !important; gap: 8px !important; }
+.mdv-batch-count { margin-left: auto !important; font-weight: 800 !important; font-size: 18px !important; font-variant-numeric: tabular-nums !important; }
+.mdv-batch-pulse { width: 8px !important; height: 8px !important; border-radius: 50% !important; background: #2F4A6D !important; animation: mdv-pulse 1.6s ease-in-out infinite !important; }
+@keyframes mdv-pulse { 50% { opacity: .3; } }
+.mdv-batch-tip { margin: 4px 0 10px !important; font-size: 12px !important; color: #5F6B7A !important; }
+.mdv-batch-field { display: grid !important; gap: 4px !important; font-size: 12px !important; font-weight: 700 !important; color: #5F6B7A !important; }
+.mdv-batch-field select {
+  height: 36px !important; padding: 0 10px !important; border: 1px solid #DDE3EC !important; border-radius: 12px !important;
+  background: #fff !important; color: #1F2A37 !important; font: 14px system-ui, sans-serif !important;
+}
+.mdv-batch-actions { display: grid !important; grid-template-columns: 1fr auto auto !important; gap: 6px !important; margin-top: 12px !important; }
+.mdv-batch-actions button {
+  height: 38px !important; padding: 0 14px !important; border: 1px solid #DDE3EC !important; border-radius: 14px !important;
+  background: #fff !important; color: #1F2A37 !important; font: 600 13px system-ui, sans-serif !important; cursor: pointer !important;
+}
+.mdv-batch-actions .mdv-batch-download { background: #2F4A6D !important; border-color: #2F4A6D !important; color: #fff !important; }
+.mdv-batch-actions button:disabled { opacity: .5 !important; cursor: default !important; }
+
+@media (prefers-color-scheme: dark) {
+  #mdv-menu, #mdv-batch { background: #1B222C !important; color: #E6EBF2 !important; border-color: #2C3644 !important; }
+  .mdv-menu-item:hover, .mdv-menu-item:focus-visible { background: #26313F !important; }
+  .mdv-menu-text small, .mdv-batch-tip, .mdv-batch-field { color: #9AA6B5 !important; }
+  .mdv-menu-item svg { color: #9DB5D6 !important; }
+  .mdv-batch-field select, .mdv-batch-actions button { background: #12171E !important; color: #E6EBF2 !important; border-color: #2C3644 !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #mdv-toast { transition: none !important; }
+  .mdv-batch-pulse { animation: none !important; }
+}

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <title>Inkjar</title>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../icons/icon-32.png" alt="" width="24" height="24">
+    <span class="wordmark brand-name">Inkjar</span>
+    <button class="btn btn-ghost top-link" id="openVault" type="button">收藏庫</button>
+    <button class="icon-btn" id="openOptions" type="button" aria-label="設定" title="設定">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+    </button>
+  </header>
+
+  <main id="sheet" aria-busy="true">
+    <section class="head">
+      <label class="visually-hidden" for="title">標題（也是檔名）</label>
+      <input class="title-input" id="title" type="text" spellcheck="false" placeholder="標題">
+      <div class="chips" id="meta"><span class="chip">正在讀取這個頁面…</span></div>
+    </section>
+
+    <div class="segmented tabs" role="tablist" aria-label="檢視方式">
+      <button type="button" role="tab" id="tabPreview" aria-selected="true" aria-controls="preview">預覽</button>
+      <button type="button" role="tab" id="tabMarkdown" aria-selected="false" aria-controls="markdownPane">Markdown</button>
+    </div>
+
+    <section class="card content">
+      <article class="preview" id="preview" role="tabpanel" aria-labelledby="tabPreview" tabindex="0"></article>
+      <div class="markdown-pane" id="markdownPane" role="tabpanel" aria-labelledby="tabMarkdown" hidden>
+        <label class="visually-hidden" for="markdown">Markdown 內容（可直接編輯）</label>
+        <textarea class="md" id="markdown" spellcheck="false"></textarea>
+      </div>
+    </section>
+
+    <div class="scope" id="scopeRow" hidden>
+      <span>只轉換了你選取的內容。</span>
+      <button class="link-btn" id="clipWhole" type="button">改成整頁</button>
+    </div>
+
+    <section class="actions">
+      <label class="mode-row" for="imageMode">
+        <span>圖片</span>
+        <select class="field" id="imageMode">
+          <option value="download">下載到 images 資料夾</option>
+          <option value="remote">保留原始網址</option>
+          <option value="base64">嵌入檔案（單一 .md）</option>
+        </select>
+      </label>
+      <p class="hint" id="modeHint" hidden></p>
+      <button class="btn btn-primary main-btn" id="download" type="button" disabled>
+        <span id="downloadLabel">下載 Markdown</span>
+      </button>
+      <div class="row2">
+        <button class="btn" id="copy" type="button" disabled>複製 Markdown</button>
+        <button class="btn" id="save" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>
+          收藏
+        </button>
+      </div>
+      <p class="dest">
+        <span id="destText">存到 下載 / Inkjar</span>
+        <button class="link-btn" id="changeDest" type="button">更改</button>
+      </p>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <script src="../lib/marked.js"></script>
+  <script src="../lib/purify.js"></script>
+  <script src="../shared/common.js"></script>
+  <script src="../shared/db.js"></script>
+  <script src="../shared/folder.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

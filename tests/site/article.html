@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <title>用 Node.js 打造 REST API 的五個實戰技巧 | 測試部落格</title>
+  <meta name="author" content="林偉豪">
+  <meta property="og:site_name" content="測試部落格">
+  <meta property="article:published_time" content="2026-10-01T09:00:00+08:00">
+</head>
+<body>
+  <header class="site-header"><nav><a href="/">首頁</a> <a href="/about">關於</a> <a href="/tags">標籤</a></nav></header>
+  <aside class="sidebar"><h3>熱門文章</h3><ul><li><a href="/x">廣告文章 A</a></li><li><a href="/y">廣告文章 B</a></li></ul></aside>
+  <main>
+    <article>
+      <h1>用 Node.js 打造 REST API 的五個實戰技巧</h1>
+      <p class="byline">作者：林偉豪</p>
+      <p>這篇文章整理我在專題裡實作後端時踩過的坑，內容涵蓋 <strong>JWT 驗證</strong>、<em>RBAC 權限</em>、錯誤處理與 MongoDB 索引。每個技巧都附上可以直接使用的程式碼，讀完就能套進自己的專案。</p>
+      <img src="/img/hero.png" alt="系統架構圖" width="640" height="420">
+      <h2>1. 統一錯誤格式</h2>
+      <p>前端最怕每支 API 回傳的錯誤長得不一樣。建議所有錯誤都經過同一個 middleware，回傳固定的欄位，前端只要寫一次處理邏輯就好。這樣也方便在日誌系統裡搜尋與統計錯誤代碼。</p>
+      <pre><code class="language-js">app.use((err, req, res, next) => {
+  res.status(err.status || 500).json({ code: err.code, message: err.message });
+});</code></pre>
+      <h2>2. 權限檢查寫成 middleware</h2>
+      <p>把角色判斷抽出來，路由只需要宣告需要的角色。下表是常見的角色與權限對應，實際專案可以存在資料庫裡動態調整，不必每次都改程式碼。</p>
+      <table>
+        <thead><tr><th>角色</th><th>讀取</th><th>寫入</th></tr></thead>
+        <tbody><tr><td>admin</td><td>✓</td><td>✓</td></tr><tr><td>viewer</td><td>✓</td><td>✗</td></tr></tbody>
+      </table>
+      <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-src="/img/lazy.png" alt="延遲載入的圖片" width="640" height="420">
+      <h2>3. 善用索引</h2>
+      <p>查詢慢的時候先看 explain 結果，再決定要加哪個索引。複合索引的欄位順序很重要，等值查詢的欄位放前面，範圍查詢的欄位放後面，排序欄位視情況調整位置。</p>
+      <ul><li>等值條件放前面</li><li>範圍條件放後面</li><li>用 <code>explain()</code> 確認命中索引</li></ul>
+      <figure><img srcset="/img/srcset-small.png 320w, /img/srcset-large.png 1280w" src="/img/srcset-small.png" alt="響應式圖片" width="640" height="420"><figcaption>不同螢幕載入不同大小的圖片</figcaption></figure>
+      <blockquote><p>過早最佳化是萬惡之源，但沒有索引的查詢也是。</p></blockquote>
+      <p>更多細節可以參考<a href="../docs/indexes.html?utm_source=feed">索引說明文件</a>，或是看看<a href="https://example.com/ref">外部參考</a>。下面這張圖片使用相對路徑：</p>
+      <img src="../img/rel.png" alt="相對路徑圖片" width="640" height="420">
+      <p>以上就是這次的整理，希望對正在做專題的同學有幫助。如果有問題歡迎留言討論，我會盡量回覆，也歡迎分享給需要的朋友。</p>
+    </article>
+  </main>
+  <footer><p>© 2026 測試部落格 · 隱私權政策 · 聯絡我們</p><img src="/img/avatar.png" width="1" height="1" alt=""></footer>
+  <script>document.title = document.title;</script>
+</body>
+</html>

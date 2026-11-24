@@ -1,0 +1,186 @@
+/* 注入到一般網頁：用 Readability 擷取主要內容，再用 Turndown 轉成 Markdown */
+/* 依賴先注入的 lib/Readability.js、lib/turndown.js、lib/turndown-plugin-gfm.js */
+
+(() => {
+  const LAZY_ATTRS = ['data-src', 'data-original', 'data-lazy-src', 'data-lazy', 'data-url', 'data-actualsrc', 'data-hi-res-src'];
+
+  function bestFromSrcset(srcset) {
+    if (!srcset) return '';
+    let best = '';
+    let bestWeight = -1;
+    srcset.split(/,\s+(?=\S)/).forEach((entry) => {
+      const [url, descriptor = '1x'] = entry.trim().split(/\s+/);
+      const n = parseFloat(descriptor);
+      const weight = descriptor.endsWith('w') ? n : n * 1000;
+      if (url && weight > bestWeight) { best = url; bestWeight = weight; }
+    });
+    return best;
+  }
+
+  function absolute(url) {
+    if (!url) return '';
+    try { return new URL(url, document.baseURI).href; } catch { return ''; }
+  }
+
+  function resolveImgSrc(img) {
+    const candidates = [];
+    LAZY_ATTRS.forEach((attr) => candidates.push(img.getAttribute(attr)));
+    candidates.push(bestFromSrcset(img.getAttribute('data-srcset')));
+    candidates.push(bestFromSrcset(img.getAttribute('srcset')));
+    const picture = img.closest && img.closest('picture');
+    if (picture) {
+      picture.querySelectorAll('source[srcset]').forEach((source) => {
+        candidates.push(bestFromSrcset(source.getAttribute('srcset')));
+      });
+    }
+    candidates.push(img.currentSrc, img.getAttribute('src'));
+    for (const candidate of candidates) {
+      if (!candidate || /^data:image\/(gif|svg)/i.test(candidate)) continue;
+      if (/^data:/i.test(candidate)) return candidate;
+      const abs = absolute(candidate);
+      if (abs) return abs;
+    }
+    return '';
+  }
+
+  /* 先在原頁面上標記每張圖片「真正」的網址（currentSrc 只有原頁面有） */
+  function tagLiveImages(root) {
+    const tagged = [];
+    root.querySelectorAll('img').forEach((img) => {
+      const src = resolveImgSrc(img);
+      if (src) {
+        img.setAttribute('data-mdv-src', src);
+        tagged.push(img);
+      }
+    });
+    return () => tagged.forEach((img) => img.removeAttribute('data-mdv-src'));
+  }
+
+  function selectionHtml() {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return '';
+    const wrapper = document.createElement('div');
+    for (let i = 0; i < selection.rangeCount; i += 1) {
+      wrapper.appendChild(selection.getRangeAt(i).cloneContents());
+    }
+    return wrapper.innerHTML;
+  }
+
+  function createTurndown() {
+    const td = new TurndownService({
+      headingStyle: 'atx',
+      codeBlockStyle: 'fenced',
+      bulletListMarker: '-',
+      emDelimiter: '*',
+      strongDelimiter: '**',
+      hr: '---',
+      linkStyle: 'inlined'
+    });
+    if (typeof turndownPluginGfm !== 'undefined') td.use(turndownPluginGfm.gfm);
+    td.remove(['script', 'style', 'noscript', 'iframe', 'form', 'button', 'input', 'select', 'textarea', 'canvas']);
+
+    td.addRule('mdvImage', {
+      filter: 'img',
+      replacement: (_content, node) => {
+        const src = node.getAttribute('src') || '';
+        if (!src) return '';
+        const alt = (node.getAttribute('alt') || '').replace(/[\[\]\r\n]+/g, ' ').trim();
+        const safe = src.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+        return `![${alt}](${safe})`;
+      }
+    });
+
+    td.addRule('mdvPre', {
+      filter: (node) => node.nodeName === 'PRE',
+      replacement: (_content, node) => {
+        const code = node.querySelector('code');
+        const classes = `${node.className || ''} ${code ? code.className || '' : ''} ${node.getAttribute('data-lang') || ''}`;
+        const langMatch = classes.match(/(?:language|lang|highlight-source)-([\w+#.-]+)/i) || classes.match(/^\s*([a-z][\w+#-]*)\s*$/i);
+        const text = (code || node).textContent.replace(/\n+$/, '');
+        const fence = text.includes('```') ? '~~~~' : '```';
+        return `\n\n${fence}${langMatch ? langMatch[1].toLowerCase() : ''}\n${text}\n${fence}\n\n`;
+      }
+    });
+
+    td.addRule('mdvFigcaption', {
+      filter: 'figcaption',
+      replacement: (content) => (content.trim() ? `\n\n*${content.trim()}*\n\n` : '')
+    });
+
+    return td;
+  }
+
+  function fixDocument(doc) {
+    doc.querySelectorAll('img').forEach((img) => {
+      const src = img.getAttribute('data-mdv-src') || resolveImgSrc(img);
+      if (!src) { img.remove(); return; }
+      img.setAttribute('src', src);
+      img.removeAttribute('srcset');
+    });
+    doc.querySelectorAll('a[href]').forEach((a) => {
+      const href = a.getAttribute('href');
+      if (/^\s*javascript:/i.test(href)) { a.removeAttribute('href'); return; }
+      if (href && !href.startsWith('#')) a.setAttribute('href', absolute(href));
+    });
+    /* 移除 1x1 追蹤圖 */
+    doc.querySelectorAll('img[width="1"], img[height="1"]').forEach((img) => img.remove());
+  }
+
+  window.__mdvClip = function mdvClip(options = {}) {
+    const result = {
+      ok: true,
+      url: location.href,
+      title: document.title || location.hostname,
+      byline: '',
+      siteName: '',
+      excerpt: '',
+      publishedTime: '',
+      usedSelection: false,
+      markdown: ''
+    };
+
+    const untag = tagLiveImages(document);
+    try {
+      let html = '';
+      if (options.preferSelection || options.selectionOnly) {
+        html = selectionHtml();
+        if (html) result.usedSelection = true;
+      }
+      if (!html && options.selectionOnly) {
+        return { ok: false, error: '沒有選取任何內容' };
+      }
+      if (!html) {
+        const clone = document.cloneNode(true);
+        let article = null;
+        try {
+          article = new Readability(clone, { charThreshold: 200, keepClasses: true }).parse();
+        } catch (error) {
+          article = null;
+        }
+        if (article && article.content) {
+          html = article.content;
+          result.title = (article.title || result.title).trim();
+          result.byline = (article.byline || '').trim();
+          result.siteName = (article.siteName || '').trim();
+          result.excerpt = (article.excerpt || '').trim();
+          result.publishedTime = article.publishedTime || '';
+        } else {
+          html = document.body ? document.body.innerHTML : '';
+        }
+      }
+
+      /* DOMParser 產生的文件是惰性的：不會載入圖片、不會執行腳本 */
+      const parsed = new DOMParser().parseFromString(`<!doctype html><body>${html}</body>`, 'text/html');
+      fixDocument(parsed);
+      const td = createTurndown();
+      let markdown = td.turndown(parsed.body.innerHTML || '');
+      markdown = markdown.replace(/\n{3,}/g, '\n\n').trim();
+      result.markdown = markdown;
+      return result;
+    } catch (error) {
+      return { ok: false, error: String(error && error.message || error) };
+    } finally {
+      untag();
+    }
+  };
+})();

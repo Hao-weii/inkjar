@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inkjar 設定</title>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main class="wrap">
+    <header class="page-head">
+      <img src="../icons/icon-48.png" alt="" width="40" height="40">
+      <div>
+        <h1><span class="wordmark">Inkjar</span> 設定</h1>
+        <p class="muted">變更會自動儲存。</p>
+      </div>
+      <a class="btn" href="../vault/vault.html">開啟收藏庫</a>
+    </header>
+
+    <section class="group card" id="destination" aria-labelledby="g-dest">
+      <h2 id="g-dest">存放位置</h2>
+      <div class="dest-options" role="radiogroup" aria-labelledby="g-dest">
+        <label class="dest-card">
+          <input type="radio" name="destination" value="downloads">
+          <span class="dest-body">
+            <span class="dest-title">下載資料夾 <span class="chip">預設</span></span>
+            <span class="muted">存到瀏覽器的「下載」資料夾底下。想換到其他磁碟，改 Chrome 的下載位置即可。</span>
+            <span class="dest-path">
+              <span class="muted">下載 /</span>
+              <input class="field narrow" id="rootFolder" type="text" spellcheck="false" aria-label="子資料夾名稱">
+              <span class="muted">/ 文章標題 / 文章標題.md</span>
+            </span>
+          </span>
+        </label>
+        <label class="dest-card">
+          <input type="radio" name="destination" value="ask">
+          <span class="dest-body">
+            <span class="dest-title">每次詢問存放位置</span>
+            <span class="muted">每次下載都跳出「另存新檔」視窗。有圖片時會自動打包成一個 ZIP，只問一次。</span>
+          </span>
+        </label>
+        <label class="dest-card">
+          <input type="radio" name="destination" value="folder">
+          <span class="dest-body">
+            <span class="dest-title">指定一個資料夾</span>
+            <span class="muted">例如 Obsidian 的 vault。選一次之後，從彈出視窗與收藏庫下載都直接寫進去；Threads 貼文旁的按鈕仍存到下載資料夾。</span>
+            <span class="dest-path">
+              <button class="btn" id="pickFolder" type="button">選擇資料夾…</button>
+              <span id="folderName" class="muted">尚未選擇</span>
+            </span>
+          </span>
+        </label>
+      </div>
+    </section>
+
+    <section class="group card" aria-labelledby="g-download">
+      <h2 id="g-download">下載</h2>
+      <div class="row">
+        <div class="row-text">
+          <span class="row-title">圖片預設處理方式</span>
+          <span class="muted">彈出視窗裡也可以每次切換。</span>
+        </div>
+        <select class="field narrow" id="imageMode">
+          <option value="download">下載到 images 資料夾</option>
+          <option value="remote">保留原始網址</option>
+          <option value="base64">嵌入檔案（單一 .md）</option>
+        </select>
+      </div>
+      <div class="row">
+        <label class="row-text" for="imageFolder">
+          <span class="row-title">圖片資料夾名稱</span>
+        </label>
+        <input class="field narrow" id="imageFolder" type="text" spellcheck="false">
+      </div>
+      <label class="row">
+        <span class="row-text">
+          <span class="row-title">每次轉換各自一個資料夾</span>
+          <span class="muted">關閉時 .md 直接放在存放位置，圖片放在「檔名_files」。</span>
+        </span>
+        <input class="switch" id="perClipFolder" type="checkbox">
+      </label>
+      <label class="row">
+        <span class="row-text">
+          <span class="row-title">打包成 ZIP</span>
+          <span class="muted">Markdown、圖片和影片包成一個檔案下載。</span>
+        </span>
+        <input class="switch" id="packAsZip" type="checkbox">
+      </label>
+    </section>
+
+    <section class="group card" aria-labelledby="g-md">
+      <h2 id="g-md">Markdown 內容</h2>
+      <label class="row">
+        <span class="row-text">
+          <span class="row-title">加上 front matter</span>
+          <span class="muted">在檔案開頭記錄標題、來源網址、作者與日期，Obsidian 可直接讀取。</span>
+        </span>
+        <input class="switch" id="frontMatter" type="checkbox">
+      </label>
+      <label class="row">
+        <span class="row-text">
+          <span class="row-title">有選取文字時只轉換選取範圍</span>
+        </span>
+        <input class="switch" id="preferSelection" type="checkbox">
+      </label>
+      <div class="row">
+        <label class="row-text" for="webNameTemplate">
+          <span class="row-title">網頁檔名</span>
+          <span class="muted">可用 {title} {site} {date} {time}</span>
+        </label>
+        <input class="field narrow" id="webNameTemplate" type="text" spellcheck="false">
+      </div>
+    </section>
+
+    <section class="group card" aria-labelledby="g-threads">
+      <h2 id="g-threads">Threads</h2>
+      <label class="row">
+        <span class="row-text">
+          <span class="row-title">在貼文旁顯示 Inkjar 按鈕</span>
+          <span class="muted">位置在愛心、留言、分享那一排的最右邊。</span>
+        </span>
+        <input class="switch" id="threadsButtons" type="checkbox">
+      </label>
+      <div class="row">
+        <label class="row-text" for="threadsNameTemplate">
+          <span class="row-title">貼文檔名</span>
+          <span class="muted">可用 {author} {date} {time} {postId} {preview}</span>
+        </label>
+        <input class="field narrow" id="threadsNameTemplate" type="text" spellcheck="false">
+      </div>
+      <p class="example" id="nameExample" aria-live="polite"></p>
+    </section>
+
+    <section class="group card" aria-labelledby="g-vault">
+      <h2 id="g-vault">收藏庫與權限</h2>
+      <label class="row">
+        <span class="row-text">
+          <span class="row-title">收藏時離線保存圖片</span>
+          <span class="muted">Threads 圖片網址會過期，建議開啟。</span>
+        </span>
+        <input class="switch" id="vaultCacheImages" type="checkbox">
+      </label>
+      <div class="row">
+        <div class="row-text">
+          <span class="row-title">讀取其他網站的圖片</span>
+          <span class="muted">一般網頁的「嵌入檔案」、存到指定資料夾，以及收藏離線圖片需要這個權限；Threads 不需要。</span>
+        </div>
+        <button class="btn" id="permButton" type="button">授予權限</button>
+      </div>
+    </section>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </main>
+  <script src="../shared/common.js"></script>
+  <script src="../shared/db.js"></script>
+  <script src="../shared/folder.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
