@@ -104,6 +104,43 @@ main[aria-busy="true"] .content { opacity: .55; }
   font-size: 12px;
 }
 
+.block-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--alert);
+  border-radius: var(--radius-s);
+  background: var(--alert-tint);
+  color: var(--alert);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.block-text { margin: 0; font-weight: 700; }
+.block-confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.block-confirm input { accent-color: var(--alert); }
+
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-s);
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.notice-item { margin: 0; }
+
 .link-btn {
   border: 0;
   padding: 0;

@@ -169,15 +169,45 @@ async function inlineAssets(bundle) {
   return files;
 }
 
+async function recordClippedUrl(url, title = '') {
+  const clean = mdvCleanUrl(url);
+  if (!clean || !/^https?:\/\//i.test(clean)) return;
+  const { mdvClippedUrls = {} } = await chrome.storage.local.get('mdvClippedUrls');
+  mdvClippedUrls[clean] = { at: Date.now(), title: String(title || '') };
+  const trimmed = Object.fromEntries(
+    Object.entries(mdvClippedUrls)
+      .sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0))
+      .slice(0, 5000)
+  );
+  await chrome.storage.local.set({ mdvClippedUrls: trimmed });
+}
+
+async function checkClipped({ url }) {
+  const clean = mdvCleanUrl(url);
+  if (!clean) return { ok: true, clipped: null };
+  const { mdvClippedUrls = {} } = await chrome.storage.local.get('mdvClippedUrls');
+  const entry = mdvClippedUrls[clean];
+  if (entry && entry.at) {
+    return { ok: true, clipped: { at: entry.at, source: 'downloads' } };
+  }
+  const existing = await mdvDbFindByPostKey(`web:${clean}`);
+  if (existing) {
+    return { ok: true, clipped: { at: existing.savedAt || existing.updatedAt || Date.now(), source: 'vault' } };
+  }
+  return { ok: true, clipped: null };
+}
+
 async function exportWeb({ clip, markdown, mode, target }) {
   const settings = await mdvGetSettings();
-  const imageMode = mode || settings.imageMode;
-  const name = mdvApplyTemplate(settings.webNameTemplate, {
+  const inbox = Boolean(settings.inboxMode);
+  const imageMode = mode || (inbox ? 'remote' : settings.imageMode);
+  const nameTemplate = inbox ? '{today} {title}' : settings.webNameTemplate;
+  const name = mdvApplyTemplate(nameTemplate, {
     title: clip.title, site: clip.siteName, published: clip.publishedTime
   });
   const root = rootFolder(settings);
   const zip = settings.packAsZip;
-  const perFolder = zip || settings.perClipFolder;
+  const perFolder = inbox ? false : (zip || settings.perClipFolder);
   const imageFolder = perFolder ? (mdvSanitizeFilename(settings.imageFolder, 40) || 'images') : `${name}_files`;
   const bundle = await buildBundle(markdown, { mode: imageMode, imageFolder, cached: clip.cached || {} });
 
@@ -197,6 +227,7 @@ async function exportWeb({ clip, markdown, mode, target }) {
     zipPath: `${root}/${name}.zip`,
     saveAs: askMode(settings)
   });
+  await recordClippedUrl(clip.url, clip.title);
   return { ok: true, name, imageCount: bundle.imageCount, failed: result.failed, zip: result.zip, asked: askMode(settings) };
 }
 
@@ -233,15 +264,27 @@ function threadsMarkdown(post, settings, { imagePaths, videoPaths } = {}) {
   const parts = [];
   const title = threadsTitle(post);
   if (settings.frontMatter) {
-    parts.push(mdvFrontMatter({
-      title,
-      source: post.url,
-      author: post.author ? `@${post.author}` : '',
-      platform: 'Threads',
-      post_id: post.postId,
-      published: post.published,
-      clipped: new Date().toISOString()
-    }));
+    if (settings.inboxMode) {
+      parts.push(mdvFrontMatter({
+        type: 'clipping',
+        via: 'clipper',
+        title,
+        url: mdvCleanUrl(post.url),
+        author: post.author ? `@${post.author}` : '',
+        published: mdvFormatDateOnly(post.published),
+        fetched: mdvTodayDate()
+      }, { unquotedKeys: ['type', 'via', 'published', 'fetched'] }));
+    } else {
+      parts.push(mdvFrontMatter({
+        title,
+        source: post.url,
+        author: post.author ? `@${post.author}` : '',
+        platform: 'Threads',
+        post_id: post.postId,
+        published: post.published,
+        clipped: new Date().toISOString()
+      }));
+    }
   }
   parts.push(`# ${title}\n`);
   const text = String(post.text || '').trim();
@@ -506,6 +549,8 @@ const handlers = {
   'export-web': exportWeb,
   'render': renderMarkdown,
   'save-web': saveWebClip,
+  'check-clipped': checkClipped,
+  'record-clipped': async ({ url, title }) => { await recordClippedUrl(url, title); return { ok: true }; },
   'threads-markdown': async ({ post }) => ({ ok: true, markdown: threadsMarkdown(post, await mdvGetSettings()) }),
   'threads-download': threadsDownload,
   'threads-batch': threadsBatch,

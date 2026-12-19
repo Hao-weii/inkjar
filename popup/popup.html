@@ -41,6 +41,16 @@
       <button class="link-btn" id="clipWhole" type="button">改成整頁</button>
     </div>
 
+    <div class="block-alert" id="blockAlert" role="alert" hidden>
+      <p class="block-text" id="blockText"></p>
+      <label class="block-confirm">
+        <input id="blockOverride" type="checkbox">
+        <span>我已確認不含敏感資訊，仍要強制存檔</span>
+      </label>
+    </div>
+
+    <div class="notices" id="noticeList" role="status" aria-live="polite" hidden></div>
+
     <section class="actions">
       <label class="mode-row" for="imageMode">
         <span>圖片</span>

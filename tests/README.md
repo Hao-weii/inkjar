@@ -5,9 +5,10 @@
 ```bash
 cd tests
 npm init -y && npm i playwright && npx playwright install chromium
-openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 30 -subj "/CN=test"
-sudo node server.js &        # 需要 443 埠
+sudo node server.js &        # 需要 443 埠；自簽憑證自動產生於系統暫存目錄（避免 repo 出現 .pem）
 node test.js                 # 結果寫到 report.json，截圖在 shots/
+node test-inbox.js           # Inbox 扁平模式端到端測試
+node unit.js                 # 共用函式單元測試
 ```
 
 Linux 請在 UTF-8 語系下執行（harness 已設定 `LANG=C.UTF-8`），否則 Chrome 會拒絕中文檔名。

@@ -66,6 +66,101 @@
     return wrapper.innerHTML;
   }
 
+  function isTinyDimension(val) {
+    if (val === null || val === undefined) return false;
+    const trimmed = String(val).trim();
+    if (!trimmed || /%$/.test(trimmed)) return false;
+    const m = trimmed.match(/^(\d+(?:\.\d+)?)(?:px)?$/i);
+    return m ? Number(m[1]) <= 1 : false;
+  }
+
+  function isInvalidIframe(node) {
+    const rawSrc = (node.getAttribute('src') || '').trim();
+    if (!rawSrc || /^about:blank$/i.test(rawSrc) || /^\s*javascript:/i.test(rawSrc)) return true;
+    if (isTinyDimension(node.getAttribute('width')) || isTinyDimension(node.getAttribute('height'))) return true;
+    const absSrc = absolute(rawSrc);
+    return !/^https?:\/\//i.test(absSrc);
+  }
+
+  function sanitizeIframes(root) {
+    root.querySelectorAll('iframe').forEach((iframe) => {
+      if (isInvalidIframe(iframe)) { iframe.remove(); return; }
+      iframe.setAttribute('src', absolute((iframe.getAttribute('src') || '').trim()));
+    });
+  }
+
+  function readMeta(doc, selector) {
+    const el = doc.querySelector(selector);
+    return el ? (el.getAttribute('content') || '').trim() : '';
+  }
+
+  function iterJsonLdNodes(doc) {
+    const nodes = [];
+    const visit = (item) => {
+      if (!item || typeof item !== 'object') return;
+      if (Array.isArray(item)) { item.forEach(visit); return; }
+      nodes.push(item);
+      if (Array.isArray(item['@graph'])) item['@graph'].forEach(visit);
+    };
+    doc.querySelectorAll('script[type="application/ld+json"]').forEach((script) => {
+      try { visit(JSON.parse(script.textContent || '')); } catch { /* ignore invalid JSON-LD */ }
+    });
+    return nodes;
+  }
+
+  function jsonLdAuthor(nodes) {
+    for (const node of nodes) {
+      const a = node.author;
+      if (!a) continue;
+      if (typeof a === 'string' && a.trim()) return a.trim();
+      if (Array.isArray(a)) {
+        const names = a.map((item) => (typeof item === 'string' ? item : item && item.name) || '')
+          .map((s) => String(s).trim())
+          .filter(Boolean);
+        if (names.length) return names.join(', ');
+      } else if (typeof a === 'object' && a.name && String(a.name).trim()) {
+        return String(a.name).trim();
+      }
+    }
+    return '';
+  }
+
+  function jsonLdDatePublished(nodes) {
+    for (const node of nodes) {
+      if (typeof node.datePublished === 'string' && node.datePublished.trim()) {
+        return node.datePublished.trim();
+      }
+    }
+    return '';
+  }
+
+  function applyMetadataFallback(doc, result) {
+    const needsByline = !result.byline;
+    const needsPublished = !result.publishedTime;
+    if (!needsByline && !needsPublished) return;
+
+    let ldNodes = null;
+    const getLd = () => (ldNodes || (ldNodes = iterJsonLdNodes(doc)));
+
+    if (needsByline) {
+      result.byline = readMeta(doc, 'meta[name="author"]')
+        || readMeta(doc, 'meta[property="article:author"]')
+        || readMeta(doc, 'meta[name="twitter:creator"]')
+        || jsonLdAuthor(getLd())
+        || '';
+    }
+    if (needsPublished) {
+      const timeEl = doc.querySelector('time[datetime]');
+      result.publishedTime = readMeta(doc, 'meta[property="article:published_time"]')
+        || readMeta(doc, 'meta[name="pubdate"]')
+        || readMeta(doc, 'meta[name="publish-date"]')
+        || readMeta(doc, 'meta[name="date"]')
+        || (timeEl ? (timeEl.getAttribute('datetime') || '').trim() : '')
+        || jsonLdDatePublished(getLd())
+        || '';
+    }
+  }
+
   function createTurndown() {
     const td = new TurndownService({
       headingStyle: 'atx',
@@ -77,7 +172,24 @@
       linkStyle: 'inlined'
     });
     if (typeof turndownPluginGfm !== 'undefined') td.use(turndownPluginGfm.gfm);
-    td.remove(['script', 'style', 'noscript', 'iframe', 'form', 'button', 'input', 'select', 'textarea', 'canvas']);
+    td.remove(['script', 'style', 'noscript', 'form', 'button', 'input', 'select', 'textarea', 'canvas']);
+
+    td.addRule('mdvIframe', {
+      filter: 'iframe',
+      replacement: (_content, node) => {
+        if (isInvalidIframe(node)) return '';
+        const absSrc = absolute((node.getAttribute('src') || '').trim());
+        try {
+          const u = new URL(absSrc);
+          const yt = /(?:^|\.)(?:youtube\.com|youtube-nocookie\.com)$/i.test(u.hostname)
+            && u.pathname.match(/^\/embed\/([A-Za-z0-9_-]+)/);
+          if (yt) return `\n\n[YouTube 影片](https://www.youtube.com/watch?v=${yt[1]})\n\n`;
+          return `\n\n[嵌入內容：${u.hostname}](${absSrc})\n\n`;
+        } catch {
+          return '';
+        }
+      }
+    });
 
     td.addRule('mdvImage', {
       filter: 'img',
@@ -124,6 +236,7 @@
     });
     /* 移除 1x1 追蹤圖 */
     doc.querySelectorAll('img[width="1"], img[height="1"]').forEach((img) => img.remove());
+    sanitizeIframes(doc);
   }
 
   window.__mdvClip = function mdvClip(options = {}) {
@@ -151,9 +264,14 @@
       }
       if (!html) {
         const clone = document.cloneNode(true);
+        sanitizeIframes(clone);
         let article = null;
         try {
-          article = new Readability(clone, { charThreshold: 200, keepClasses: true }).parse();
+          article = new Readability(clone, {
+            charThreshold: 200,
+            keepClasses: true,
+            allowedVideoRegex: /^https?:\/\//i
+          }).parse();
         } catch (error) {
           article = null;
         }
@@ -168,6 +286,8 @@
           html = document.body ? document.body.innerHTML : '';
         }
       }
+
+      applyMetadataFallback(document, result);
 
       /* DOMParser 產生的文件是惰性的：不會載入圖片、不會執行腳本 */
       const parsed = new DOMParser().parseFromString(`<!doctype html><body>${html}</body>`, 'text/html');

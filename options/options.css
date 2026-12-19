@@ -41,6 +41,8 @@ label.row { cursor: pointer; }
   font-size: 13px;
 }
 .row-title { font-size: 14px; font-weight: 700; color: var(--ink); }
+.row-stack { flex-direction: column; align-items: stretch; gap: 10px; }
+.domains-input { min-height: 96px; resize: vertical; font: 13px/1.6 var(--mono); }
 .narrow { width: 240px; flex: none; }
 .example {
   margin: 0;

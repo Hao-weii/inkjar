@@ -6,7 +6,10 @@ const state = {
   clip: null,
   settings: null,
   folder: null,
-  busy: false
+  busy: false,
+  blocked: null,
+  blockOverride: false,
+  notices: []
 };
 
 function setStatus(text, tone = '') {
@@ -21,7 +24,37 @@ function send(message) {
 function setBusy(busy) {
   state.busy = busy;
   const ready = Boolean(state.clip) && !busy;
-  ['download', 'copy', 'save'].forEach((id) => { $(id).disabled = !ready; });
+  const locked = Boolean(state.blocked?.blocked && !state.blockOverride);
+  $('download').disabled = !ready || locked;
+  $('copy').disabled = !ready;
+  $('save').disabled = !ready;
+}
+
+function renderBlockAlert() {
+  const box = $('blockAlert');
+  if (!state.blocked?.blocked) {
+    box.hidden = true;
+    $('blockText').textContent = '';
+    return;
+  }
+  $('blockText').textContent = `已阻擋存檔：${state.blocked.reason}。此頁面可能包含內部或本機資訊。`;
+  box.hidden = false;
+}
+
+function renderNotices() {
+  const list = $('noticeList');
+  list.textContent = '';
+  if (!state.notices.length) {
+    list.hidden = true;
+    return;
+  }
+  state.notices.forEach((text) => {
+    const p = document.createElement('p');
+    p.className = 'notice-item';
+    p.textContent = text;
+    list.appendChild(p);
+  });
+  list.hidden = false;
 }
 
 function currentMode() {
@@ -55,10 +88,10 @@ function updateMeta() {
 }
 
 function parseFrontMatter(markdown) {
-  const match = markdown.match(/^---\n([\s\S]*?)\n---\n?/);
+  const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   if (!match) return { fields: {}, body: markdown };
   const fields = {};
-  match[1].split('\n').forEach((line) => {
+  match[1].split(/\r?\n/).forEach((line) => {
     const m = line.match(/^(\w+):\s*"?(.*?)"?\s*$/);
     if (m && m[2]) fields[m[1]] = m[2].replace(/\\"/g, '"');
   });
@@ -141,6 +174,7 @@ function updateDestText() {
   let text = `存到 下載 / ${s.rootFolder}`;
   if (s.destination === 'ask') text = '每次下載時選擇存放位置';
   if (s.destination === 'folder') text = state.folder ? `存到 ${state.folder.name}` : '尚未選擇資料夾';
+  if (s.inboxMode) text = `${text}（Inbox 扁平模式）`;
   $('destText').textContent = text;
 }
 
@@ -178,9 +212,80 @@ function syncTitle(newTitle) {
   renderPreview();
 }
 
+async function getBlockedDomains() {
+  try {
+    const data = await chrome.storage.local.get(MDV_BLOCKED_DOMAINS_KEY);
+    return data[MDV_BLOCKED_DOMAINS_KEY] || '';
+  } catch {
+    return '';
+  }
+}
+
+async function findFolderDuplicate(folder, targetUrl) {
+  if (!folder || typeof folder.entries !== 'function') return null;
+  if (typeof folder.queryPermission === 'function') {
+    const state = await folder.queryPermission({ mode: 'read' });
+    if (state !== 'granted') return null;
+  }
+  const cleanTarget = mdvCleanUrl(targetUrl);
+  if (!cleanTarget) return null;
+  try {
+    for await (const [name, handle] of folder.entries()) {
+      if (handle.kind !== 'file' || !/\.md$/i.test(name)) continue;
+      try {
+        const file = await handle.getFile();
+        const head = await file.slice(0, 4096).text();
+        const { fields } = parseFrontMatter(head);
+        const existingUrl = fields.url || fields.source;
+        if (existingUrl && mdvCleanUrl(existingUrl) === cleanTarget) {
+          const at = mdvFormatDateOnly(fields.fetched || fields.clipped) || mdvFormatDateOnly(file.lastModified);
+          return { at, name };
+        }
+      } catch { /* skip unreadable file */ }
+    }
+  } catch { /* skip folder scan error */ }
+  return null;
+}
+
+async function runClipChecks(result) {
+  const customDomains = await getBlockedDomains();
+  state.blockOverride = false;
+  $('blockOverride').checked = false;
+  state.blocked = mdvCheckBlockedUrl(result.url, customDomains, { checkPrivate: Boolean(state.settings.inboxMode) });
+  renderBlockAlert();
+  setBusy(state.busy);
+
+  const notices = [];
+  if (state.settings.inboxMode && !result.usedSelection) {
+    notices.push(...mdvCheckContentQuality($('markdown').value, { usedSelection: result.usedSelection }));
+  }
+
+  let dup = null;
+  try {
+    const res = await send({ type: 'check-clipped', url: result.url });
+    if (res.ok && res.clipped) dup = res.clipped;
+  } catch { /* ignore */ }
+  if (!dup && state.settings.destination === 'folder' && state.folder) {
+    dup = await findFolderDuplicate(state.folder, result.url);
+  }
+  if (dup) {
+    const dateStr = mdvFormatDateOnly(dup.at);
+    notices.unshift(dateStr ? `曾於 ${dateStr} 剪藏過` : '先前已剪藏過這個網址');
+  }
+
+  state.notices = notices;
+  renderNotices();
+}
+
 /* ---------- 擷取 ---------- */
 async function clip({ preferSelection }) {
   $('sheet').setAttribute('aria-busy', 'true');
+  state.blocked = null;
+  state.blockOverride = false;
+  $('blockOverride').checked = false;
+  renderBlockAlert();
+  state.notices = [];
+  renderNotices();
   setBusy(true);
   setStatus('');
   const result = await send({ type: 'clip', tabId: state.tabId, preferSelection });
@@ -206,6 +311,7 @@ async function clip({ preferSelection }) {
   updateMeta();
   updateDownloadLabel();
   renderPreview();
+  await runClipChecks(result);
   setBusy(false);
 
   if (/(^|\.)threads\.(com|net)$/.test(new URL(result.url).hostname)) {
@@ -234,6 +340,8 @@ async function downloadToFolder() {
   if (!result.ok) { setStatus(result.error || '儲存失敗', 'error'); return; }
   try {
     const path = await mdvWriteBundleToFolder(state.folder, result.bundle);
+    const clipData = currentClip();
+    await send({ type: 'record-clipped', url: clipData.url, title: clipData.title });
     const failed = result.failed?.length ? `，${result.failed.length} 張圖片保留原網址` : '';
     setStatus(`已存到「${path}」${failed}`, failed ? '' : 'ok');
   } catch (error) {
@@ -255,7 +363,9 @@ async function onDownload() {
     if (result.asked) {
       setStatus(`已開啟另存新檔視窗${result.zip ? '（圖片一起打包成 ZIP）' : ''}${failed}`, failed ? '' : 'ok');
     } else {
-      const where = result.zip ? `${state.settings.rootFolder}/${result.name}.zip` : `${state.settings.rootFolder}/${result.name}`;
+      const where = result.zip
+        ? `${state.settings.rootFolder}/${result.name}.zip`
+        : (state.settings.inboxMode ? `${state.settings.rootFolder}/${result.name}.md` : `${state.settings.rootFolder}/${result.name}`);
       setStatus(`已下載到「下載/${where}」${failed}`, failed ? '' : 'ok');
     }
   } finally {
@@ -297,7 +407,7 @@ async function onSave() {
 async function init() {
   state.settings = await mdvGetSettings();
   state.folder = state.settings.destination === 'folder' ? await mdvGetFolder() : null;
-  $('imageMode').value = state.settings.imageMode;
+  $('imageMode').value = state.settings.inboxMode ? 'remote' : state.settings.imageMode;
   updateDestText();
   updateModeHint();
 
@@ -305,6 +415,10 @@ async function init() {
     await chrome.storage.sync.set({ imageMode: currentMode() });
     updateDownloadLabel();
     updateModeHint();
+  });
+  $('blockOverride').addEventListener('change', () => {
+    state.blockOverride = $('blockOverride').checked;
+    setBusy(state.busy);
   });
   $('tabPreview').addEventListener('click', () => selectTab('preview'));
   $('tabMarkdown').addEventListener('click', () => selectTab('markdown'));

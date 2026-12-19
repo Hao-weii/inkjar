@@ -27,7 +27,7 @@ async function launch({ colorScheme = 'light' } = {}) {
     intl: { accept_languages: 'zh-TW,zh' }
   }));
   const ctx = await chromium.launchPersistentContext(userDataDir, {
-    channel: 'chromium',
+    ...(process.env.MDV_CHROME_PATH ? { executablePath: process.env.MDV_CHROME_PATH } : { channel: 'chromium' }),
     headless: true,
     acceptDownloads: false,
     colorScheme,
@@ -37,7 +37,7 @@ async function launch({ colorScheme = 'light' } = {}) {
     args: [
       `--disable-extensions-except=${EXT}`,
       `--load-extension=${EXT}`,
-      '--host-resolver-rules=MAP blog.example.test 127.0.0.1, MAP www.threads.com 127.0.0.1, MAP scontent-tpe1-1.cdninstagram.com 127.0.0.1, MAP media.giphy.com 127.0.0.1',
+      '--host-resolver-rules=MAP blog.example.test 127.0.0.1, MAP corp.example.test 127.0.0.1, MAP www.threads.com 127.0.0.1, MAP scontent-tpe1-1.cdninstagram.com 127.0.0.1, MAP media.giphy.com 127.0.0.1',
       '--ignore-certificate-errors',
       '--no-proxy-server',
       '--lang=zh-TW'
@@ -56,7 +56,7 @@ function listFiles(dir = DL, base = dir) {
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
     const full = path.join(dir, d.name);
-    return d.isDirectory() ? listFiles(full, base) : [path.relative(base, full)];
+    return d.isDirectory() ? listFiles(full, base) : [path.relative(base, full).replace(/\\/g, '/')];
   }).filter((f) => !f.endsWith('.crdownload')).sort();
 }
 
