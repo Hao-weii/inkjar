@@ -1,7 +1,7 @@
 /* Inkjar 設定頁：變更即儲存 */
 const $ = (id) => document.getElementById(id);
 const TEXT_KEYS = ['rootFolder', 'imageFolder', 'webNameTemplate', 'threadsNameTemplate'];
-const BOOL_KEYS = ['perClipFolder', 'packAsZip', 'frontMatter', 'preferSelection', 'threadsButtons', 'vaultCacheImages'];
+const BOOL_KEYS = ['perClipFolder', 'packAsZip', 'frontMatter', 'preferSelection', 'inboxMode', 'threadsButtons', 'vaultCacheImages'];
 
 let statusTimer = 0;
 function saved(text = '已儲存', tone = 'ok') {
@@ -49,7 +49,9 @@ async function pickFolder() {
 
 async function init() {
   const settings = await mdvGetSettings();
+  const localData = await chrome.storage.local.get(MDV_BLOCKED_DOMAINS_KEY);
   $('imageMode').value = settings.imageMode;
+  $('blockedDomains').value = localData[MDV_BLOCKED_DOMAINS_KEY] || '';
   TEXT_KEYS.forEach((key) => { $(key).value = settings[key]; });
   BOOL_KEYS.forEach((key) => { $(key).checked = Boolean(settings[key]); });
   const dest = document.querySelector(`input[name="destination"][value="${settings.destination}"]`);
@@ -98,6 +100,10 @@ async function init() {
       await chrome.storage.sync.set({ [key]: $(key).checked });
       saved();
     });
+  });
+  $('blockedDomains').addEventListener('change', async () => {
+    await chrome.storage.local.set({ [MDV_BLOCKED_DOMAINS_KEY]: $('blockedDomains').value });
+    saved();
   });
   $('permButton').addEventListener('click', async () => {
     if ($('permButton').dataset.granted === '1') {
