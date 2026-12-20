@@ -56,9 +56,9 @@
 
     <section class="group card" aria-labelledby="g-download">
       <h2 id="g-download">下載</h2>
-      <div class="row">
+      <div class="row" data-inbox-override>
         <div class="row-text">
-          <span class="row-title">圖片預設處理方式</span>
+          <span class="row-title">圖片預設處理方式 <span class="chip override-badge" hidden>由 Inbox 模式接管</span></span>
           <span class="muted">彈出視窗裡也可以每次切換。</span>
         </div>
         <select class="field narrow" id="imageMode">
@@ -73,9 +73,9 @@
         </label>
         <input class="field narrow" id="imageFolder" type="text" spellcheck="false">
       </div>
-      <label class="row">
+      <label class="row" data-inbox-override>
         <span class="row-text">
-          <span class="row-title">每次轉換各自一個資料夾</span>
+          <span class="row-title">每次轉換各自一個資料夾 <span class="chip override-badge" hidden>由 Inbox 模式接管</span></span>
           <span class="muted">關閉時 .md 直接放在存放位置，圖片放在「檔名_files」。</span>
         </span>
         <input class="switch" id="perClipFolder" type="checkbox">
@@ -104,9 +104,9 @@
         </span>
         <input class="switch" id="preferSelection" type="checkbox">
       </label>
-      <div class="row">
+      <div class="row" data-inbox-override>
         <label class="row-text" for="webNameTemplate">
-          <span class="row-title">網頁檔名</span>
+          <span class="row-title">網頁檔名 <span class="chip override-badge" hidden>由 Inbox 模式接管</span></span>
           <span class="muted">可用 {title} {site} {date} {today} {time}</span>
         </label>
         <input class="field narrow" id="webNameTemplate" type="text" spellcheck="false">
@@ -118,7 +118,7 @@
       <label class="row">
         <span class="row-text">
           <span class="row-title">啟用 Inbox 扁平模式</span>
-          <span class="muted">啟用後扁平輸出 YYYY-MM-DD 標題.md、預設保留遠端圖片網址、輸出 7 欄標準 front matter（type、via、title、url、author、published、fetched），適合搭配「指定資料夾」寫入筆記庫的 inbox/。</span>
+          <span class="muted">啟用後扁平輸出 YYYY-MM-DD 標題.md、預設保留遠端圖片網址（在彈出視窗改選後會記住）、輸出 7 欄標準 front matter（type、via、title、url、author、published、fetched），適合搭配「指定資料夾」寫入筆記庫的 inbox/。</span>
         </span>
         <input class="switch" id="inboxMode" type="checkbox">
       </label>

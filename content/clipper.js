@@ -202,6 +202,23 @@
       }
     });
 
+    /* Markdown 沒有影片語法：留下影片連結；封面圖只在頁面沒有另附同一張時補上 */
+    td.addRule('mdvVideo', {
+      filter: 'video',
+      replacement: (_content, node) => {
+        const source = node.querySelector('source[src]');
+        const src = absolute(node.getAttribute('src') || (source && source.getAttribute('src')) || '');
+        const poster = absolute(node.getAttribute('poster') || '');
+        const safe = (url) => url.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+        const parts = [];
+        const hasStill = poster && Array.from(node.ownerDocument.querySelectorAll('img'))
+          .some((img) => img.getAttribute('src') === poster);
+        if (/^https?:/i.test(poster) && !hasStill) parts.push(`![影片封面](${safe(poster)})`);
+        if (/^https?:/i.test(src)) parts.push(`[▶ 影片](${safe(src)})`);
+        return parts.length ? `\n\n${parts.join('\n\n')}\n\n` : '';
+      }
+    });
+
     td.addRule('mdvPre', {
       filter: (node) => node.nodeName === 'PRE',
       replacement: (_content, node) => {

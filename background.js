@@ -76,9 +76,17 @@ async function buildBundle(markdown, { mode, imageFolder, cached = {}, extraAsse
   let md = markdown;
   const assets = [];
   const failed = [];
-  const urls = mdvExtractImageUrls(markdown);
+  /* 副檔名是影片的不算圖片，避免重複下載 */
+  const videos = mdvExtractVideoUrls(markdown);
+  const urls = mdvExtractImageUrls(markdown).filter((url) => !videos.includes(url));
 
   if (mode === 'download') {
+    videos.forEach((url, index) => {
+      const ext = url.split(/[?#]/)[0].split('.').pop().toLowerCase();
+      const rel = `${imageFolder}/video-${mdvPad(index + 1)}.${ext}`;
+      assets.push({ path: rel, url, video: true });
+      md = mdvEmbedVideo(md, url, mdPath(rel));
+    });
     urls.forEach((url, index) => {
       const cachedDataUrl = cached[url];
       const ext = mdvGuessExt(url, cachedDataUrl ? mimeOfDataUrl(cachedDataUrl) : '');
@@ -132,9 +140,68 @@ function rootFolder(settings) {
   return mdvSanitizePath(settings.rootFolder) || 'Inkjar';
 }
 
+/* ---------- Threads URL 判斷 ---------- */
+function parseThreadsPostId(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (!/(^|\.)threads\.(com|net)$/i.test(u.hostname)) return '';
+    const m = u.pathname.match(/^(?:\/@[^/]+)?\/post\/([^/?#]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  } catch {
+    return '';
+  }
+}
+
+function isThreadsPostUrl(rawUrl) {
+  return Boolean(parseThreadsPostId(rawUrl));
+}
+
+async function clipThreadsTab(tabId, { preferSelection = true } = {}) {
+  let res;
+  try {
+    res = await chrome.tabs.sendMessage(tabId, { type: 'threads-clip-current', preferSelection });
+  } catch {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['shared/common.js', 'content/threads.js']
+      });
+      res = await chrome.tabs.sendMessage(tabId, { type: 'threads-clip-current', preferSelection });
+    } catch {
+      return null;
+    }
+  }
+  if (!res) return null;
+  if (res.hasSelection) return { fallbackToSelection: true };
+  if (!res.ok || !res.post) return null;
+  const settings = await mdvGetSettings();
+  const post = res.post;
+  return {
+    ok: true,
+    source: 'threads',
+    post,
+    url: mdvCleanUrl(post.url),
+    title: threadsTitle(post),
+    byline: post.author ? `@${post.author}` : '',
+    siteName: 'Threads',
+    publishedTime: post.published || '',
+    excerpt: String(post.text || '').slice(0, 160),
+    usedSelection: false,
+    markdown: threadsBody(post),
+    composedMarkdown: threadsMarkdown(post, settings)
+  };
+}
+
 /* ---------- 一般網頁 ---------- */
 async function clipTab(tabId, { selectionOnly = false, preferSelection = true } = {}) {
   try {
+    if (!selectionOnly) {
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (isThreadsPostUrl(tab?.url)) {
+        const threadsClip = await clipThreadsTab(tabId, { preferSelection });
+        if (threadsClip && !threadsClip.fallbackToSelection) return threadsClip;
+      }
+    }
     await chrome.scripting.executeScript({
       target: { tabId },
       files: ['lib/Readability.js', 'lib/turndown.js', 'lib/turndown-plugin-gfm.js', 'content/clipper.js']
@@ -159,6 +226,8 @@ async function inlineAssets(bundle) {
   const files = [];
   for (const asset of bundle.assets) {
     if (asset.dataUrl) { files.push({ path: asset.path, dataUrl: asset.dataUrl }); continue; }
+    /* 影片可能很大，不經訊息傳遞，交給寫檔的擴充頁面自己抓 */
+    if (asset.video) { files.push(asset); continue; }
     try {
       files.push({ path: asset.path, dataUrl: await fetchAsDataUrl(asset.url) });
     } catch {
@@ -194,13 +263,20 @@ async function checkClipped({ url }) {
   if (existing) {
     return { ok: true, clipped: { at: existing.savedAt || existing.updatedAt || Date.now(), source: 'vault' } };
   }
+  const postId = parseThreadsPostId(clean);
+  if (postId) {
+    const existingThreads = await mdvDbFindByPostKey(`threads:${postId}`);
+    if (existingThreads) {
+      return { ok: true, clipped: { at: existingThreads.savedAt || existingThreads.updatedAt || Date.now(), source: 'vault' } };
+    }
+  }
   return { ok: true, clipped: null };
 }
 
 async function exportWeb({ clip, markdown, mode, target }) {
   const settings = await mdvGetSettings();
   const inbox = Boolean(settings.inboxMode);
-  const imageMode = mode || (inbox ? 'remote' : settings.imageMode);
+  const imageMode = mode || (inbox ? settings.inboxImageMode : settings.imageMode);
   const nameTemplate = inbox ? '{today} {title}' : settings.webNameTemplate;
   const name = mdvApplyTemplate(nameTemplate, {
     title: clip.title, site: clip.siteName, published: clip.publishedTime
@@ -260,6 +336,32 @@ function excerptFromMarkdown(markdown, fallback = '') {
   return Array.from(paragraph || fallback || '').slice(0, 160).join('');
 }
 
+function threadsBody(post, { imagePaths, videoPaths } = {}) {
+  const parts = [];
+  const title = threadsTitle(post);
+  parts.push(`# ${title}\n`);
+  const text = String(post.text || '').trim();
+  /* 單一換行在 Markdown 會被吃掉：行尾加兩個空白保留；空行維持段落 */
+  if (text) parts.push(`${text.replace(/([^\n])\n(?=[^\n])/g, '$1  \n')}\n`);
+  (post.images || []).forEach((url, index) => {
+    const target = imagePaths ? mdPath(imagePaths[index]) : url;
+    parts.push(`![圖片 ${index + 1}](${target})`);
+  });
+  if ((post.images || []).length) parts.push('');
+  (post.videos || []).forEach((video, index) => {
+    if (videoPaths && videoPaths[index]) {
+      parts.push(`🎬 [影片 ${index + 1}](${mdPath(videoPaths[index])})`);
+    } else if (video.url) {
+      parts.push(`🎬 [影片 ${index + 1}（原始網址，可能會過期）](${video.url})`);
+    } else {
+      parts.push(`🎬 影片 ${index + 1}：無法取得檔案，請到原貼文觀看`);
+    }
+  });
+  if ((post.videos || []).length) parts.push('');
+  if (post.url) parts.push(`---\n\n[在 Threads 查看原文](${post.url})`);
+  return `${parts.join('\n').trim()}\n`;
+}
+
 function threadsMarkdown(post, settings, { imagePaths, videoPaths } = {}) {
   const parts = [];
   const title = threadsTitle(post);
@@ -286,26 +388,7 @@ function threadsMarkdown(post, settings, { imagePaths, videoPaths } = {}) {
       }));
     }
   }
-  parts.push(`# ${title}\n`);
-  const text = String(post.text || '').trim();
-  /* 單一換行在 Markdown 會被吃掉：行尾加兩個空白保留；空行維持段落 */
-  if (text) parts.push(`${text.replace(/([^\n])\n(?=[^\n])/g, '$1  \n')}\n`);
-  (post.images || []).forEach((url, index) => {
-    const target = imagePaths ? mdPath(imagePaths[index]) : url;
-    parts.push(`![圖片 ${index + 1}](${target})`);
-  });
-  if ((post.images || []).length) parts.push('');
-  (post.videos || []).forEach((video, index) => {
-    if (videoPaths && videoPaths[index]) {
-      parts.push(`🎬 [影片 ${index + 1}](${mdPath(videoPaths[index])})`);
-    } else if (video.url) {
-      parts.push(`🎬 [影片 ${index + 1}（原始網址，可能會過期）](${video.url})`);
-    } else {
-      parts.push(`🎬 影片 ${index + 1}：無法取得檔案，請到原貼文觀看`);
-    }
-  });
-  if ((post.videos || []).length) parts.push('');
-  if (post.url) parts.push(`---\n\n[在 Threads 查看原文](${post.url})`);
+  parts.push(threadsBody(post, { imagePaths, videoPaths }));
   return `${parts.join('\n').trim()}\n`;
 }
 
@@ -475,9 +558,10 @@ async function saveThreadsPost({ post }) {
 }
 
 async function saveWebClip({ clip, markdown }) {
+  const isThreads = clip?.source === 'threads' && Boolean(clip.post?.postId);
   return saveToVault({
-    source: 'web',
-    postKey: `web:${mdvCleanUrl(clip.url)}`,
+    source: isThreads ? 'threads' : 'web',
+    postKey: isThreads ? `threads:${clip.post.postId}` : `web:${mdvCleanUrl(clip.url)}`,
     title: clip.title,
     url: clip.url,
     author: clip.byline || '',
@@ -532,7 +616,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     preferSelection: info.menuItemId !== 'mdv-page' && settings.preferSelection
   });
   if (!clip.ok) { flashBadge('!', '#b42318'); return; }
-  const markdown = mdvComposeDocument(clip, settings);
+  const markdown = clip.composedMarkdown || mdvComposeDocument(clip, settings);
   try {
     if (info.menuItemId === 'mdv-vault') await saveWebClip({ clip, markdown });
     else await exportWeb({ clip, markdown });

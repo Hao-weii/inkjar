@@ -215,4 +215,13 @@ test('mdvCheckContentQuality detects short content and login walls', () => {
   assert.ok(selWarnings[0].includes('Checking your browser'));
 });
 
+test('影片連結下載時改成嵌入、抓不到改回連結', () => {
+  const url = 'https://a.test/v.mp4?x=1';
+  const md = `[▶ 影片](${url})\n\n[▶ 影片](https://a.test/live.m3u8)`;
+  assert.deepStrictEqual(common.mdvExtractVideoUrls(md), [url]);
+  const embedded = common.mdvEmbedVideo(md, url, 'images/video-001.mp4');
+  assert.ok(embedded.startsWith('![▶ 影片](images/video-001.mp4)'));
+  assert.strictEqual(common.mdvRestoreVideoLink(embedded, 'images/video-001.mp4', url), md);
+});
+
 console.log(`\nUnit tests passed: ${passed}`);

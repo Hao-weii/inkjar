@@ -3,6 +3,7 @@
 
 const MDV_DEFAULTS = Object.freeze({
   imageMode: 'download',      // 'remote' 保留網址 | 'download' 下載到資料夾 | 'base64' 嵌入
+  inboxImageMode: 'remote',   // Inbox 扁平模式另外記的圖片模式
   destination: 'downloads',   // 'downloads' 下載資料夾 | 'ask' 每次詢問 | 'folder' 指定資料夾
   rootFolder: 'Inkjar',       // 下載資料夾（在瀏覽器下載資料夾底下）
   imageFolder: 'images',      // 圖片子資料夾名稱
@@ -75,6 +76,22 @@ function mdvReplaceImageUrl(markdown, fromUrl, toUrl) {
   const escaped = fromUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`(!\\[[^\\]\\n]*\\]\\(\\s*<?)${escaped}(>?(?:\\s+"[^"]*")?\\s*\\))`, 'g');
   return String(markdown).replace(re, (_, head, tail) => `${head}${toUrl}${tail}`);
+}
+
+/* 影片：剪藏器輸出 [▶ 影片](網址)；下載模式存成檔案後改成嵌入語法 ![▶ 影片](路徑) */
+function mdvExtractVideoUrls(markdown) {
+  const re = /\[▶ 影片\]\((https?:\/\/[^\s)]+\.(?:mp4|webm|mov|m4v)(?:[?#][^\s)]*)?)\)/gi;
+  return [...new Set(Array.from(String(markdown || '').matchAll(re), (m) => m[1]))];
+}
+
+function mdvEmbedVideo(markdown, url, path) {
+  return String(markdown).split(`[▶ 影片](${url})`).join(`![▶ 影片](${path})`)
+    .split(`!![▶ 影片](${path})`).join(`![▶ 影片](${path})`);
+}
+
+/* 影片沒抓到時改回原本的連結 */
+function mdvRestoreVideoLink(markdown, path, url) {
+  return String(markdown).split(`![▶ 影片](${path})`).join(`[▶ 影片](${url})`);
 }
 
 const MDV_IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp', 'ico'];
@@ -424,7 +441,7 @@ function mdvNewId() {
 if (typeof module === 'object' && module.exports) {
   module.exports = {
     MDV_DEFAULTS, MDV_BLOCKED_DOMAINS_KEY, mdvSanitizeFilename, mdvSanitizePath,
-    mdvExtractImageUrls, mdvReplaceImageUrl, mdvGuessExt, mdvFrontMatter,
+    mdvExtractImageUrls, mdvReplaceImageUrl, mdvExtractVideoUrls, mdvEmbedVideo, mdvRestoreVideoLink, mdvGuessExt, mdvFrontMatter,
     mdvCleanUrl, mdvPad, mdvTodayDate, mdvFormatDateOnly, mdvParseDomainList,
     mdvCheckBlockedUrl, mdvCheckContentQuality, mdvComposeDocument, mdvApplyTemplate
   };

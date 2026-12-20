@@ -80,6 +80,15 @@ function watchErrors(page, label) {
   const hasHandler = await popup.evaluate(() => Boolean(document.querySelector('#preview [onerror], #preview script')));
   check('P6 預覽會清掉腳本與事件屬性（防 XSS）', xssTitle === 'Inkjar' && !hasHandler, `title=${xssTitle} handler=${hasHandler}`);
   await popup.click('#tabMarkdown');
+  await popup.fill('#markdown', '![擋外站圖片](https://blog.example.test/corp/hero.png)');
+  await popup.click('#tabPreview');
+  const corpShown = await popup.waitForFunction(() => {
+    const img = document.querySelector('#preview img');
+    return Boolean(img && img.complete && img.naturalWidth > 0);
+  }, null, { timeout: 5000 }).then(() => true, () => false);
+  check('P7 網站擋外站圖片（CORP）時預覽仍顯示', corpShown);
+  check('A34 影片轉成連結', originalMd.includes('[▶ 影片](https://blog.example.test/img/clip.mp4)'), originalMd);
+  await popup.click('#tabMarkdown');
   await popup.fill('#markdown', originalMd);
   await popup.click('#tabPreview');
 
@@ -88,12 +97,13 @@ function watchErrors(page, label) {
   await popup.waitForFunction(() => /已下載/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
   let files = await waitForFiles((f) => f.filter((x) => x.includes('/images/')).length >= 4 && f.some((x) => x.endsWith('.md')));
   const folder = files.find((f) => f.endsWith('.md'))?.split('/').slice(0, 2).join('/');
-  check('A14 下載 .md 與 4 張圖片到同一資料夾', files.filter((f) => f.startsWith(`${folder}/images/`)).length === 4, files.join('\n'));
+  check('A14 下載 .md 與 4 張圖片到同一資料夾', files.filter((f) => f.startsWith(`${folder}/images/`) && f.endsWith('.png')).length === 4, files.join('\n'));
   const mdFile = files.find((f) => f.endsWith('.md'));
   const downloadedMd = read(mdFile);
   check('A15 .md 內圖片改成相對路徑', downloadedMd.includes('](images/001.png)') && !downloadedMd.includes('https://blog.example.test/img/hero.png'), downloadedMd.slice(0, 800));
   const imgSize = fs.statSync(path.join(DL, `${folder}/images/001.png`)).size;
   check('A16 圖片檔內容正確', imgSize > 1000, imgSize);
+  check('A35 下載模式存下影片並嵌入筆記', files.includes(`${folder}/images/video-001.mp4`) && downloadedMd.includes('![▶ 影片](images/video-001.mp4)'), `${files.join('\n')}\n${downloadedMd}`);
   check('A17 狀態列顯示下載位置', (await popup.textContent('#status')).includes('下載/Inkjar/'), await popup.textContent('#status'));
 
   // 保留網址模式
@@ -144,7 +154,8 @@ function watchErrors(page, label) {
   files = await waitForFiles((f) => f.some((x) => x.endsWith('.zip')));
   const zip = files.find((f) => f.endsWith('.zip'));
   const zipEntries = zip ? unzipList(zip) : [];
-  check('A27 ZIP 內含 .md 與 images/', zipEntries.some((e) => e.endsWith('.md')) && zipEntries.filter((e) => e.startsWith('images/')).length === 4, zipEntries.join(', '));
+  check('A36 ZIP 內含影片', zipEntries.includes('images/video-001.mp4'), zipEntries.join(', '));
+  check('A27 ZIP 內含 .md 與 images/', zipEntries.some((e) => e.endsWith('.md')) && zipEntries.filter((e) => e.startsWith('images/') && e.endsWith('.png')).length === 4, zipEntries.join(', '));
   await setSettings({ packAsZip: false });
   await popup.close();
 
@@ -252,7 +263,8 @@ function watchErrors(page, label) {
     }
     return { files: out.sort(), md };
   });
-  check('S8 指定資料夾：寫入 .md 與 4 張圖片', written.files.filter((f) => f.includes('/images/')).length === 4 && written.files.some((f) => f.endsWith('.md')), `${folderStatus}\n${written.files.join('\n')}`);
+  check('S8 指定資料夾：寫入 .md 與 4 張圖片', written.files.filter((f) => f.includes('/images/') && f.endsWith('.png')).length === 4 && written.files.some((f) => f.endsWith('.md')), `${folderStatus}\n${written.files.join('\n')}`);
+  check('S11 指定資料夾：寫入影片並嵌入筆記', written.files.some((f) => f.endsWith('/images/video-001.mp4')) && written.md.includes('![▶ 影片](images/video-001.mp4)'), `${written.files.join('\n')}\n${written.md}`);
   check('S9 指定資料夾：.md 用相對路徑引用圖片', written.md.includes('](images/001.png)'), written.md.slice(0, 300));
   await popup.evaluate(() => { document.getElementById('status').textContent = ''; });
   await popup.click('#download');

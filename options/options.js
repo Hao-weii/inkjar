@@ -47,6 +47,15 @@ async function pickFolder() {
   }
 }
 
+function renderInboxOverrides() {
+  const on = $('inboxMode').checked;
+  document.querySelectorAll('[data-inbox-override]').forEach((row) => {
+    row.classList.toggle('is-overridden', on);
+    const badge = row.querySelector('.override-badge');
+    if (badge) badge.hidden = !on;
+  });
+}
+
 async function init() {
   const settings = await mdvGetSettings();
   const localData = await chrome.storage.local.get(MDV_BLOCKED_DOMAINS_KEY);
@@ -54,6 +63,7 @@ async function init() {
   $('blockedDomains').value = localData[MDV_BLOCKED_DOMAINS_KEY] || '';
   TEXT_KEYS.forEach((key) => { $(key).value = settings[key]; });
   BOOL_KEYS.forEach((key) => { $(key).checked = Boolean(settings[key]); });
+  renderInboxOverrides();
   const dest = document.querySelector(`input[name="destination"][value="${settings.destination}"]`);
   if (dest) dest.checked = true;
   renderExample();
@@ -98,6 +108,7 @@ async function init() {
   BOOL_KEYS.forEach((key) => {
     $(key).addEventListener('change', async () => {
       await chrome.storage.sync.set({ [key]: $(key).checked });
+      if (key === 'inboxMode') renderInboxOverrides();
       saved();
     });
   });
