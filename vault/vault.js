@@ -223,14 +223,15 @@ async function onDownload() {
   }
   flash('正在準備檔案…');
   const result = await chrome.runtime.sendMessage({
-    type: 'vault-export', id: state.selectedId, mode: settings.imageMode, target: toFolder ? 'folder' : undefined
+    type: 'vault-export', id: state.selectedId, mode: settings.inboxMode ? settings.inboxImageMode : settings.imageMode, target: toFolder ? 'folder' : undefined
   });
   if (!result?.ok) { flash(result?.error || '下載失敗', 'error'); return; }
-  const failed = result.failed?.length ? `，${result.failed.length} 張圖片失敗` : '';
+  const failed = result.failed?.length ? `，${result.failed.length} 個檔案失敗` : '';
   if (toFolder) {
     try {
       const path = await mdvWriteBundleToFolder(folder, result.bundle);
-      flash(`已存到「${path}」${failed}`, failed ? '' : 'ok');
+      const missed = (result.failed?.length || 0) + result.bundle.failed.length;
+      flash(`已存到「${path}」${missed ? `，${missed} 個檔案失敗` : ''}`, missed ? '' : 'ok');
     } catch (error) {
       flash(`寫入資料夾失敗：${error.message}`, 'error');
     }

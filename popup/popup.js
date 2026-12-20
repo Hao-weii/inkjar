@@ -52,6 +52,7 @@ function renderNotices() {
     const p = document.createElement('p');
     p.className = 'notice-item';
     p.textContent = text;
+    p.title = text;
     list.appendChild(p);
   });
   list.hidden = false;
@@ -98,6 +99,60 @@ function parseFrontMatter(markdown) {
   return { fields, body: markdown.slice(match[0].length) };
 }
 
+/* 有些網站用 Cross-Origin-Resource-Policy 擋掉外站的 <img>（擴充功能頁也算外站）。
+   載入失敗時改抓成 blob／data URL 來顯示：先由彈出視窗抓（需要網站權限），
+   抓不到且與原分頁同網域，再請原分頁代抓。只影響預覽，不改 Markdown 裡的網址 */
+const previewSources = new Map();
+const PREVIEW_IMAGE_LIMIT = 8 * 1024 * 1024;
+
+async function fetchImageHere(url) {
+  try {
+    const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!response.ok) return '';
+    const blob = await response.blob();
+    return blob.type.startsWith('image/') ? URL.createObjectURL(blob) : '';
+  } catch {
+    return '';
+  }
+}
+
+async function fetchImageInTab(url) {
+  try {
+    if (new URL(url).origin !== new URL(state.clip.url).origin) return '';
+    const [injection] = await chrome.scripting.executeScript({
+      target: { tabId: state.tabId },
+      args: [url, PREVIEW_IMAGE_LIMIT],
+      func: async (src, limit) => {
+        const response = await fetch(src, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!response.ok) return '';
+        const blob = await response.blob();
+        if (!blob.type.startsWith('image/') || blob.size > limit) return '';
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(blob);
+        });
+      }
+    });
+    return injection?.result || '';
+  } catch {
+    return '';
+  }
+}
+
+function loadBlockedImage(img) {
+  const url = img.getAttribute('src') || '';
+  if (!/^https?:/i.test(url)) return;
+  if (previewSources.has(url)) { img.src = previewSources.get(url); return; }
+  img.addEventListener('error', async () => {
+    const source = await fetchImageHere(url) || await fetchImageInTab(url);
+    if (!source) return;
+    previewSources.set(url, source);
+    img.src = source;
+  }, { once: true });
+}
+
 function renderPreview() {
   const preview = $('preview');
   preview.textContent = '';
@@ -138,6 +193,7 @@ function renderPreview() {
   holder.querySelectorAll('img').forEach((img) => {
     img.loading = 'lazy';
     img.referrerPolicy = 'no-referrer';
+    loadBlockedImage(img);
   });
   preview.append(...holder.childNodes);
 }
@@ -161,11 +217,23 @@ function selectTab(which) {
 function updateDownloadLabel() {
   const mode = currentMode();
   const images = mdvExtractImageUrls($('markdown').value).length;
+  const videos = mdvExtractVideoUrls($('markdown').value).length;
+  const media = [images && `${images} 張圖片`, videos && `${videos} 部影片`].filter(Boolean).join('、');
   const dest = state.settings?.destination;
   let label = '下載 Markdown';
-  if (dest === 'folder') label = mode === 'download' && images ? `存到資料夾（含 ${images} 張圖片）` : '存到資料夾';
-  else if (state.settings?.packAsZip || (dest === 'ask' && mode === 'download' && images)) label = '下載 ZIP';
-  else if (mode === 'download' && images) label = `下載 .md 與 ${images} 張圖片`;
+  if (dest === 'folder') {
+    if (state.settings?.inboxMode && state.folder?.name) {
+      label = mode === 'download' && media
+        ? `存入 ${state.folder.name}/（含 ${media}）`
+        : `存入 ${state.folder.name}/`;
+    } else {
+      label = mode === 'download' && media ? `存到資料夾（含 ${media}）` : '存到資料夾';
+    }
+  } else if (state.settings?.packAsZip || (dest === 'ask' && mode === 'download' && media)) {
+    label = '下載 ZIP';
+  } else if (mode === 'download' && media) {
+    label = `下載 .md 與 ${media}`;
+  }
   $('downloadLabel').textContent = label;
 }
 
@@ -176,16 +244,19 @@ function updateDestText() {
   if (s.destination === 'folder') text = state.folder ? `存到 ${state.folder.name}` : '尚未選擇資料夾';
   if (s.inboxMode) text = `${text}（Inbox 扁平模式）`;
   $('destText').textContent = text;
+  $('inboxBadge').hidden = !s.inboxMode;
 }
 
 async function updateModeHint() {
   const hint = $('modeHint');
   hint.hidden = true;
   hint.textContent = '';
-  if (currentMode() !== 'base64' && state.settings?.destination !== 'folder') return;
+  const mode = currentMode();
+  const needsFetch = mode === 'base64' || (mode === 'download' && state.settings?.destination === 'folder');
+  if (!needsFetch) return;
   const granted = await chrome.permissions.contains({ origins: ['<all_urls>'] });
   if (granted) return;
-  hint.append(currentMode() === 'base64'
+  hint.append(mode === 'base64'
     ? '嵌入圖片需要讀取各網站圖片的權限，未授權的圖片會保留網址。'
     : '存到資料夾時，下載圖片需要讀取各網站圖片的權限，未授權的圖片會保留網址。');
   const button = document.createElement('button');
@@ -209,6 +280,7 @@ function syncTitle(newTitle) {
   md = md.replace(/^# .*$/m, `# ${newTitle}`);
   textarea.value = md;
   state.clip.title = newTitle;
+  $('title').title = newTitle;
   renderPreview();
 }
 
@@ -294,6 +366,7 @@ async function clip({ preferSelection }) {
     state.clip = null;
     $('markdown').value = '';
     $('title').value = '';
+    $('title').title = '';
     $('meta').textContent = '';
     const chip = document.createElement('span');
     chip.className = 'chip';
@@ -306,7 +379,8 @@ async function clip({ preferSelection }) {
   }
   state.clip = result;
   $('title').value = result.title;
-  $('markdown').value = mdvComposeDocument(result, state.settings);
+  $('title').title = result.title;
+  $('markdown').value = result.composedMarkdown || mdvComposeDocument(result, state.settings);
   $('scopeRow').hidden = !result.usedSelection;
   updateMeta();
   updateDownloadLabel();
@@ -314,8 +388,8 @@ async function clip({ preferSelection }) {
   await runClipChecks(result);
   setBusy(false);
 
-  if (/(^|\.)threads\.(com|net)$/.test(new URL(result.url).hostname)) {
-    setStatus('Threads 貼文建議用貼文旁的 Inkjar 按鈕，文字和圖片會更完整。');
+  if (result.source !== 'threads' && /(^|\.)threads\.(com|net)$/i.test(hostOf(result.url))) {
+    setStatus('Threads 動態流建議用貼文旁的 Inkjar 按鈕，單篇貼文頁可直接用這裡剪藏。');
   }
 }
 
@@ -342,7 +416,8 @@ async function downloadToFolder() {
     const path = await mdvWriteBundleToFolder(state.folder, result.bundle);
     const clipData = currentClip();
     await send({ type: 'record-clipped', url: clipData.url, title: clipData.title });
-    const failed = result.failed?.length ? `，${result.failed.length} 張圖片保留原網址` : '';
+    const missed = (result.failed?.length || 0) + result.bundle.failed.length;
+    const failed = missed ? `，${missed} 個檔案保留原網址` : '';
     setStatus(`已存到「${path}」${failed}`, failed ? '' : 'ok');
   } catch (error) {
     setStatus(`寫入資料夾失敗：${error.message}`, 'error');
@@ -359,7 +434,7 @@ async function onDownload() {
     setStatus('正在準備檔案…');
     const result = await send({ type: 'export-web', clip: currentClip(), markdown: $('markdown').value, mode: currentMode() });
     if (!result.ok) { setStatus(result.error || '下載失敗', 'error'); return; }
-    const failed = result.failed?.length ? `，${result.failed.length} 張圖片沒抓到（保留原網址）` : '';
+    const failed = result.failed?.length ? `，${result.failed.length} 個檔案沒抓到` : '';
     if (result.asked) {
       setStatus(`已開啟另存新檔視窗${result.zip ? '（圖片一起打包成 ZIP）' : ''}${failed}`, failed ? '' : 'ok');
     } else {
@@ -407,12 +482,15 @@ async function onSave() {
 async function init() {
   state.settings = await mdvGetSettings();
   state.folder = state.settings.destination === 'folder' ? await mdvGetFolder() : null;
-  $('imageMode').value = state.settings.inboxMode ? 'remote' : state.settings.imageMode;
+  $('imageMode').value = state.settings.inboxMode ? state.settings.inboxImageMode : state.settings.imageMode;
   updateDestText();
   updateModeHint();
 
   $('imageMode').addEventListener('change', async () => {
-    await chrome.storage.sync.set({ imageMode: currentMode() });
+    /* Inbox 模式分開記，切回一般模式時原本的選擇還在 */
+    const key = state.settings.inboxMode ? 'inboxImageMode' : 'imageMode';
+    state.settings[key] = currentMode();
+    await chrome.storage.sync.set({ [key]: currentMode() });
     updateDownloadLabel();
     updateModeHint();
   });

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Inkjar – 網頁轉 Markdown 與 Threads 收藏",
   "short_name": "Inkjar",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "把網頁連同圖片轉成 Markdown；一鍵下載 Threads 貼文的文字、圖片與影片，並存進本地收藏庫。",
   "icons": {
     "16": "icons/icon-16.png",

@@ -37,7 +37,7 @@ async function launch({ colorScheme = 'light' } = {}) {
     args: [
       `--disable-extensions-except=${EXT}`,
       `--load-extension=${EXT}`,
-      '--host-resolver-rules=MAP blog.example.test 127.0.0.1, MAP corp.example.test 127.0.0.1, MAP www.threads.com 127.0.0.1, MAP scontent-tpe1-1.cdninstagram.com 127.0.0.1, MAP media.giphy.com 127.0.0.1',
+      '--host-resolver-rules=MAP blog.example.test 127.0.0.1, MAP corp.example.test 127.0.0.1, MAP www.threads.com 127.0.0.1, MAP threads.com 127.0.0.1, MAP www.threads.net 127.0.0.1, MAP threads.net 127.0.0.1, MAP scontent-tpe1-1.cdninstagram.com 127.0.0.1, MAP media.giphy.com 127.0.0.1',
       '--ignore-certificate-errors',
       '--no-proxy-server',
       '--lang=zh-TW'

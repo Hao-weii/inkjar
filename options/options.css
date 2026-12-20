@@ -40,7 +40,24 @@ label.row { cursor: pointer; }
   min-width: 0;
   font-size: 13px;
 }
-.row-title { font-size: 14px; font-weight: 700; color: var(--ink); }
+.row-title {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.row.is-overridden { opacity: .55; transition: opacity .15s; }
+.override-badge {
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--tint) 70%, var(--card));
+  border: 1px solid var(--line);
+}
 .row-stack { flex-direction: column; align-items: stretch; gap: 10px; }
 .domains-input { min-height: 96px; resize: vertical; font: 13px/1.6 var(--mono); }
 .narrow { width: 240px; flex: none; }

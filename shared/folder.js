@@ -54,14 +54,31 @@ async function mdvWriteFile(dir, path, data, { unique = false } = {}) {
   return name;
 }
 
-/* bundle: { dirName, mdName, markdown, files: [{ path, dataUrl }] } */
+/* bundle: { dirName, mdName, markdown, files: [{ path, dataUrl } 或 { path, url, video }] }
+   抓不到的影片會改回連結，網址記在 bundle.failed */
 async function mdvWriteBundleToFolder(handle, bundle) {
   const root = bundle.dirName
     ? await handle.getDirectoryHandle(bundle.dirName, { create: true })
     : handle;
+  let markdown = bundle.markdown;
+  bundle.failed = [];
   for (const file of bundle.files || []) {
-    await mdvWriteFile(root, file.path, mdvDataUrlToBlob(file.dataUrl));
+    let data;
+    if (file.dataUrl) {
+      data = mdvDataUrlToBlob(file.dataUrl);
+    } else {
+      try {
+        const response = await fetch(file.url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        data = await response.blob();
+      } catch {
+        markdown = mdvRestoreVideoLink(markdown, file.path.replace(/ /g, '%20'), file.url);
+        bundle.failed.push(file.url);
+        continue;
+      }
+    }
+    await mdvWriteFile(root, file.path, data);
   }
-  const mdName = await mdvWriteFile(root, bundle.mdName, new Blob([bundle.markdown], { type: 'text/markdown' }), { unique: true });
+  const mdName = await mdvWriteFile(root, bundle.mdName, new Blob([markdown], { type: 'text/markdown' }), { unique: true });
   return [handle.name, bundle.dirName, mdName].filter(Boolean).join('/');
 }

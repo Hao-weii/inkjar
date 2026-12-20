@@ -240,6 +240,377 @@ function watchErrors(page, label) {
     && tFm[1].includes(`fetched: ${today}`),
     tFm ? tFm[0] : tRes);
 
+  /* 11. Popup + Threads single-post page (inboxMode: true, downloads) */
+  await setSettings({ inboxMode: true, frontMatter: true, destination: 'downloads', imageMode: 'download', packAsZip: false });
+  const tPostUrl = 'https://www.threads.com/@demo.author/post/DePOST777xyz?xmt=abc';
+  const tPostPage = await ctx.newPage();
+  watchErrors(tPostPage, 'threads-post');
+  await tPostPage.goto(tPostUrl);
+  await tPostPage.waitForSelector('.mdv-post-btn', { timeout: 10000 });
+  const tPostTabId = await sw.evaluate(async () => (await chrome.tabs.query({ url: 'https://www.threads.com/@demo.author/post/DePOST777xyz*' }))[0].id);
+
+  popup = await openPopupFor(tPostTabId);
+  const tPostMd = await popup.inputValue('#markdown');
+  const tPostTitle = await popup.inputValue('#title');
+  const tPostStatus = (await popup.textContent('#status')).trim();
+  const tPostFm = tPostMd.match(/^---\n([\s\S]*?)\n---/);
+  const tPostKeys = tPostFm ? tPostFm[1].split('\n').map((l) => l.split(':')[0]) : [];
+  check('I25 Threads 單篇頁 inboxMode 輸出精確 7 欄 frontmatter',
+    JSON.stringify(tPostKeys) === JSON.stringify(['type', 'via', 'title', 'url', 'author', 'published', 'fetched'])
+    && tPostFm[1].includes('type: clipping')
+    && tPostFm[1].includes('via: clipper')
+    && tPostFm[1].includes('url: "https://www.threads.com/@demo.author/post/DePOST777xyz"')
+    && tPostFm[1].includes('author: "@demo.author"')
+    && tPostFm[1].includes('published: 2026-11-12')
+    && tPostFm[1].includes(`fetched: ${today}`),
+    tPostFm ? tPostFm[0] : tPostMd.slice(0, 400));
+
+  const tPostBody = tPostMd.replace(/^---\n[\s\S]*?\n---\n/, '');
+  check('I26 Threads 單篇頁正文乾淨且只含目標主貼文與高畫質圖片',
+    tPostBody.includes('這是單篇主貼文的第一行內容。')
+    && tPostBody.includes('第二行說明文字保留換行格式。')
+    && tPostBody.includes('最後一段補充重點與結論。')
+    && tPostBody.includes('https://scontent-tpe1-1.cdninstagram.com/v/t51/t1.jpg')
+    && !tPostBody.includes('t1_small.jpg')
+    && !tPostBody.includes('avatar')
+    && !tPostBody.includes('giphy.com')
+    && !tPostBody.includes('t2.jpg')
+    && !tPostBody.includes('返回')
+    && !tPostBody.includes('追蹤')
+    && !tPostBody.includes('檢視活動')
+    && !tPostBody.includes('翻譯')
+    && !tPostBody.includes('讚')
+    && !tPostBody.includes('回覆')
+    && !tPostBody.includes('轉發')
+    && !tPostBody.includes('父貼文')
+    && !tPostBody.includes('第一則留言回覆')
+    && !tPostBody.includes('第二則留言回覆'),
+    tPostBody);
+
+  check('I27 Threads 單篇頁狀態列不顯示舊提示',
+    !tPostStatus.includes('建議用貼文旁的 Inkjar 按鈕'),
+    tPostStatus);
+  check('I28 Threads 單篇頁 inboxMode 預設維持 remote 圖片模式',
+    (await popup.inputValue('#imageMode')) === 'remote');
+
+  await popup.click('#download');
+  await popup.waitForFunction(() => /已下載/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
+  const tPostFiles = await waitForFiles((f) => f.some((x) => x.includes('demo.author') && x.endsWith('.md')));
+  const tPostRel = tPostFiles.find((x) => x.includes('demo.author') && x.endsWith('.md'));
+  const tPostDisk = tPostRel ? read(tPostRel) : '';
+  check('I29 Threads 單篇頁下載模式扁平輸出 {today} {title}.md 且保留遠端圖',
+    Boolean(tPostRel)
+    && tPostRel.startsWith(`Inkjar/${today} `)
+    && tPostRel.endsWith('.md')
+    && tPostRel.split('/').length === 2
+    && tPostDisk.includes('https://scontent-tpe1-1.cdninstagram.com/v/t51/t1.jpg'),
+    `files=${tPostFiles.join(', ')}\ntitle=${tPostTitle}`);
+  await popup.close();
+
+  /* 12. Duplicate clip reminder on Threads single-post page */
+  popup = await openPopupFor(tPostTabId);
+  const tDupNotice = await popup.textContent('#noticeList');
+  check('I30 Threads 單篇頁再次開啟 Popup 顯示重複剪藏提醒',
+    tDupNotice.includes(`曾於 ${today} 剪藏過`),
+    tDupNotice);
+  await popup.close();
+
+  /* 13. Threads single-post page folder flat output */
+  await setSettings({ destination: 'folder' });
+  popup = await openPopupFor(tPostTabId);
+  await popup.click('#download');
+  await popup.waitForFunction(() => /已存到|失敗/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
+  const tVaultFiles = await popup.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const vaultDir = await root.getDirectoryHandle('InboxVault');
+    const out = [];
+    for await (const [name, handle] of vaultDir.entries()) {
+      if (handle.kind === 'file' && name.includes('demo.author')) {
+        const text = await (await handle.getFile()).text();
+        out.push({ name, hasRemoteImg: text.includes('https://scontent-tpe1-1.cdninstagram.com/v/t51/t1.jpg') });
+      }
+    }
+    return out;
+  });
+  check('I31 Threads 單篇頁指定資料夾扁平寫入 {today} {title}.md 且保留遠端圖',
+    tVaultFiles.some((f) => f.name.startsWith(`${today} `) && f.name.endsWith('.md') && f.hasRemoteImg),
+    JSON.stringify(tVaultFiles));
+  await popup.close();
+
+  /* 14. threads.net domain normalization */
+  await setSettings({ destination: 'downloads', inboxMode: true });
+  const tNetPage = await ctx.newPage();
+  watchErrors(tNetPage, 'threads-net');
+  await tNetPage.goto('https://www.threads.net/@demo.author/post/DePOST777xyz?xmt=net');
+  await tNetPage.waitForSelector('.mdv-post-btn', { timeout: 10000 });
+  const tNetTabId = await sw.evaluate(async () => (await chrome.tabs.query({ url: 'https://www.threads.net/@demo.author/post/DePOST777xyz*' }))[0].id);
+  popup = await openPopupFor(tNetTabId);
+  const tNetMd = await popup.inputValue('#markdown');
+  const tNetStatus = (await popup.textContent('#status')).trim();
+  check('I32 threads.net 單篇頁成功解析並正規化為 threads.com',
+    tNetMd.includes('url: "https://www.threads.com/@demo.author/post/DePOST777xyz"')
+    && tNetMd.includes('這是單篇主貼文的第一行內容。')
+    && !tNetMd.includes('第一則留言回覆')
+    && !tNetStatus.includes('建議用貼文旁的 Inkjar 按鈕'),
+    `status=${tNetStatus}\n${tNetMd.slice(0, 400)}`);
+  await popup.close();
+
+  /* 15. Normal mode (inboxMode: false) on Threads single-post page */
+  await setSettings({ inboxMode: false, frontMatter: true });
+  popup = await openPopupFor(tPostTabId);
+  const tLegacyMd = await popup.inputValue('#markdown');
+  const tLegacyBody = tLegacyMd.replace(/^---\n[\s\S]*?\n---\n/, '');
+  check('I33 非 inboxMode 在單篇貼文頁產出 Threads frontmatter 且內文乾淨',
+    tLegacyMd.includes('platform: "Threads"')
+    && tLegacyMd.includes('post_id: "DePOST777xyz"')
+    && tLegacyBody.includes('這是單篇主貼文的第一行內容。')
+    && !tLegacyBody.includes('第一則留言回覆')
+    && !tLegacyBody.includes('父貼文'),
+    tLegacyMd.slice(0, 500));
+  await popup.close();
+
+  /* 16. Threads home feed keeps fallback hint */
+  const tFeedPage = await ctx.newPage();
+  watchErrors(tFeedPage, 'threads-feed');
+  await tFeedPage.goto('https://www.threads.com/');
+  await tFeedPage.waitForSelector('.mdv-post-btn', { timeout: 10000 });
+  const tFeedTabId = await sw.evaluate(async () => (await chrome.tabs.query({ url: 'https://www.threads.com/' }))[0].id);
+  popup = await openPopupFor(tFeedTabId);
+  const tFeedStatus = (await popup.textContent('#status')).trim();
+  check('I34 Threads 首頁動態流維持原行為並顯示貼文旁按鈕提示',
+    tFeedStatus.includes('建議用貼文旁的 Inkjar 按鈕'),
+    tFeedStatus);
+  await popup.close();
+
+  /* 17. Fallback single-post page (no internal /post/ link) + Vault threads:<postId> dedup */
+  await setSettings({ inboxMode: true, frontMatter: true });
+  const tFallPage = await ctx.newPage();
+  watchErrors(tFallPage, 'threads-fallback');
+  await tFallPage.goto('https://www.threads.com/@demo.author/post/DeFALL888xyz');
+  await tFallPage.waitForSelector('.mdv-post-btn', { timeout: 10000 });
+  const tFallTabId = await sw.evaluate(async () => (await chrome.tabs.query({ url: 'https://www.threads.com/@demo.author/post/DeFALL888xyz*' }))[0].id);
+  popup = await openPopupFor(tFallTabId);
+  const tFallMd = await popup.inputValue('#markdown');
+  const tFallBody = tFallMd.replace(/^---\n[\s\S]*?\n---\n/, '');
+  check('I35 Threads 無內部貼文連結的 fallback 容器仍可精準擷取主貼文',
+    tFallMd.includes('url: "https://www.threads.com/@demo.author/post/DeFALL888xyz"')
+    && tFallMd.includes('published: 2026-11-13')
+    && tFallBody.includes('無內部貼文連結的 fallback 主貼文內容。')
+    && tFallBody.includes('https://scontent-tpe1-1.cdninstagram.com/v/t51/t3.jpg')
+    && !tFallBody.includes('已追蹤')
+    && !tFallBody.includes('父貼文內容不該進 fallback')
+    && !tFallBody.includes('留言內容不該進 fallback'),
+    tFallMd);
+  await popup.click('#save');
+  await popup.waitForFunction(() => /已存入收藏庫|已更新收藏/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
+  await popup.close();
+
+  const savedThreadsItem = await sw.evaluate(() => mdvDbFindByPostKey('threads:DeFALL888xyz'));
+  check('I36 Popup 收藏 Threads 單篇頁以 source=threads 與 postKey=threads:<id> 入庫',
+    Boolean(savedThreadsItem) && savedThreadsItem.source === 'threads' && savedThreadsItem.postKey === 'threads:DeFALL888xyz',
+    JSON.stringify(savedThreadsItem));
+  popup = await openPopupFor(tFallTabId);
+  const tVaultDupNotice = await popup.textContent('#noticeList');
+  check('I37 checkClipped 可透過 Vault threads:<postId> 偵測重複剪藏',
+    tVaultDupNotice.includes(`曾於 ${today} 剪藏過`),
+    tVaultDupNotice);
+  await popup.close();
+
+  /* 18. Selection preference on Threads single-post page */
+  await tPostPage.bringToFront();
+  await tPostPage.evaluate(() => {
+    const spans = [...document.querySelectorAll('.body [dir="auto"]')];
+    const target = spans.find((s) => s.textContent.includes('這是單篇主貼文的第一行內容'));
+    const r = document.createRange();
+    r.selectNodeContents(target);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  });
+  popup = await openPopupFor(tPostTabId);
+  check('I38 Threads 單篇頁有選取文字時優先走選取範圍剪藏',
+    await popup.isVisible('#scopeRow'),
+    `scopeRow hidden=${await popup.isHidden('#scopeRow')}`);
+  await popup.close();
+
+  /* 19. Popup 590px flex layout (no outer scroll, #download visible, .content >= 120px) */
+  await setSettings({ inboxMode: true, frontMatter: true, destination: 'downloads', imageMode: 'download' });
+  popup = await ctx.newPage();
+  watchErrors(popup, 'popup-layout');
+  await popup.setViewportSize({ width: 400, height: 590 });
+  await popup.goto(ext(`popup/popup.html?tabId=${ipTabId}`));
+  await popup.waitForFunction(() => document.getElementById('sheet').getAttribute('aria-busy') === 'false', null, { timeout: 15000 });
+  await sleep(300);
+  const layout = await popup.evaluate(() => {
+    const noticeList = document.getElementById('noticeList');
+    for (let i = 1; i <= 5; i += 1) {
+      const p = document.createElement('p');
+      p.className = 'notice-item';
+      p.textContent = `測試提醒訊息 ${i}：這是一則用來驗證內部捲動與高度上限的提醒。`;
+      noticeList.appendChild(p);
+    }
+    noticeList.hidden = false;
+    const preview = document.getElementById('preview');
+    for (let i = 1; i <= 20; i += 1) {
+      const p = document.createElement('p');
+      p.textContent = `預覽內文段落 ${i}，確認超過高度時由內部預覽區捲動。`;
+      preview.appendChild(p);
+    }
+    const content = document.querySelector('.content');
+    const download = document.getElementById('download');
+    return {
+      docScrollHeight: document.documentElement.scrollHeight,
+      downloadBottom: download.getBoundingClientRect().bottom,
+      contentHeight: content.getBoundingClientRect().height,
+      previewScrolls: preview.scrollHeight > preview.clientHeight,
+      noticesScrolls: noticeList.scrollHeight > noticeList.clientHeight,
+      noticesOverflowY: getComputedStyle(noticeList).overflowY,
+      blockVisible: !document.getElementById('blockAlert').hidden
+    };
+  });
+  check('I39 400x590 同時顯示阻擋與提醒時無外層捲軸、#download 可見且 .content >= 120px',
+    layout.blockVisible
+    && layout.docScrollHeight <= 590
+    && layout.downloadBottom <= 590
+    && layout.contentHeight >= 120
+    && layout.previewScrolls
+    && layout.noticesScrolls
+    && layout.noticesOverflowY === 'auto',
+    JSON.stringify(layout));
+  await popup.close();
+
+  /* 20. Permission hint hidden in remote mode even when destination=folder */
+  await setSettings({ inboxMode: true, destination: 'folder', imageMode: 'remote' });
+  popup = await ctx.newPage();
+  watchErrors(popup, 'popup-hint');
+  await popup.addInitScript(() => {
+    const patch = () => {
+      if (window.chrome && chrome.permissions) {
+        chrome.permissions.contains = async () => false;
+        return true;
+      }
+      return false;
+    };
+    if (!patch()) {
+      const timer = setInterval(() => { if (patch()) clearInterval(timer); }, 10);
+    }
+  });
+  await popup.setViewportSize({ width: 400, height: 590 });
+  await popup.goto(ext(`popup/popup.html?tabId=${embedTabId}`));
+  await popup.waitForFunction(() => document.getElementById('sheet').getAttribute('aria-busy') === 'false', null, { timeout: 15000 });
+  await sleep(200);
+  const remoteHidden = await popup.isHidden('#modeHint');
+  await popup.selectOption('#imageMode', 'download');
+  await sleep(150);
+  const downloadShown = await popup.isVisible('#modeHint');
+  await popup.selectOption('#imageMode', 'base64');
+  await sleep(150);
+  const base64Shown = await popup.isVisible('#modeHint');
+  await popup.selectOption('#imageMode', 'remote');
+  await sleep(150);
+  const remoteHiddenAgain = await popup.isHidden('#modeHint');
+  check('I40 folder 模式下 remote 隱藏 #modeHint，download 與 base64 顯示',
+    remoteHidden && downloadShown && base64Shown && remoteHiddenAgain,
+    JSON.stringify({ remoteHidden, downloadShown, base64Shown, remoteHiddenAgain }));
+  await popup.close();
+
+  /* Inbox 模式記住彈出視窗選的圖片模式 */
+  await setSettings({ inboxMode: true, destination: 'downloads', imageMode: 'base64', inboxImageMode: 'remote' });
+  popup = await openPopupFor(embedTabId);
+  await popup.selectOption('#imageMode', 'download');
+  await sleep(200);
+  await popup.close();
+  popup = await openPopupFor(embedTabId);
+  const remembered = await popup.inputValue('#imageMode');
+  const stored = await sw.evaluate(() => chrome.storage.sync.get(['imageMode', 'inboxImageMode']));
+  check('I44 inboxMode 記住選的圖片模式且不改一般模式設定',
+    remembered === 'download' && stored.inboxImageMode === 'download' && stored.imageMode === 'base64',
+    JSON.stringify({ remembered, stored }));
+  await popup.close();
+  await setSettings({ inboxImageMode: 'remote' });
+
+  /* 21. Title truncation CSS & tooltip sync */
+  await setSettings({ inboxMode: true, destination: 'downloads' });
+  popup = await openPopupFor(embedTabId);
+  const titleInfo = await popup.evaluate(() => {
+    const el = document.getElementById('title');
+    const cs = getComputedStyle(el);
+    return {
+      value: el.value,
+      title: el.title,
+      overflow: cs.overflow,
+      textOverflow: cs.textOverflow,
+      whiteSpace: cs.whiteSpace
+    };
+  });
+  const longTitle = '這是一個非常長的測試標題用來確認截斷樣式與滑鼠懸停完整標題提示都能正常更新';
+  await popup.fill('#title', longTitle);
+  await popup.press('#title', 'Tab');
+  await sleep(100);
+  const updatedTooltip = await popup.getAttribute('#title', 'title');
+  check('I41 .title-input 具備省略號截斷樣式且 title 屬性同步完整標題',
+    (titleInfo.overflow === 'hidden' || titleInfo.overflow === 'clip')
+    && titleInfo.textOverflow === 'ellipsis'
+    && titleInfo.whiteSpace === 'nowrap'
+    && titleInfo.title === titleInfo.value
+    && updatedTooltip === longTitle,
+    JSON.stringify({ titleInfo, updatedTooltip }));
+  await popup.close();
+
+  /* 22. #inboxBadge visibility & folder button label */
+  await setSettings({ inboxMode: true, destination: 'folder', imageMode: 'remote' });
+  popup = await openPopupFor(embedTabId);
+  const badgeShown = await popup.isVisible('#inboxBadge');
+  const folderBtnLabel = (await popup.textContent('#downloadLabel')).trim();
+  await popup.close();
+
+  await setSettings({ inboxMode: false, destination: 'folder', imageMode: 'remote' });
+  popup = await openPopupFor(embedTabId);
+  const badgeHidden = await popup.isHidden('#inboxBadge');
+  const legacyFolderLabel = (await popup.textContent('#downloadLabel')).trim();
+  await popup.close();
+
+  check('I42 inboxMode 顯示 #inboxBadge 與存入資料夾名主按鈕，關閉時隱藏',
+    badgeShown
+    && folderBtnLabel === '存入 InboxVault/'
+    && badgeHidden
+    && legacyFolderLabel === '存到資料夾',
+    JSON.stringify({ badgeShown, folderBtnLabel, badgeHidden, legacyFolderLabel }));
+
+  /* 23. Options page overridden rows visual state */
+  const optCheck = await ctx.newPage();
+  watchErrors(optCheck, 'options-override');
+  await optCheck.goto(ext('options/options.html'));
+  await sleep(200);
+  const readOverrides = () => optCheck.evaluate(() => {
+    const ids = ['imageMode', 'perClipFolder', 'webNameTemplate'];
+    return ids.map((id) => {
+      const el = document.getElementById(id);
+      const row = el.closest('[data-inbox-override]');
+      const badge = row ? row.querySelector('.override-badge') : null;
+      return {
+        id,
+        overridden: Boolean(row && row.classList.contains('is-overridden')),
+        badgeVisible: Boolean(badge && !badge.hidden),
+        badgeText: badge ? badge.textContent.trim() : '',
+        disabled: el.disabled
+      };
+    });
+  });
+  const offState = await readOverrides();
+  await optCheck.check('#inboxMode');
+  await sleep(150);
+  const onState = await readOverrides();
+  await optCheck.uncheck('#inboxMode');
+  await sleep(150);
+  const offAgain = await readOverrides();
+  await optCheck.close();
+
+  check('I43 設定頁切換 inboxMode 即時更新 3 個被接管列的淡化與標籤（不禁用輸入）',
+    offState.every((r) => !r.overridden && !r.badgeVisible && !r.disabled)
+    && onState.every((r) => r.overridden && r.badgeVisible && r.badgeText === '由 Inbox 模式接管' && !r.disabled)
+    && offAgain.every((r) => !r.overridden && !r.badgeVisible && !r.disabled),
+    JSON.stringify({ offState, onState, offAgain }));
+
   const failed = results.filter((r) => !r.ok);
   console.log(`\nInbox E2E: ${results.length - failed.length}/${results.length} passed`);
   if (errors.length) console.log('Errors:\n' + errors.join('\n'));

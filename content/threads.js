@@ -7,7 +7,7 @@
   const UI_ATTR = 'data-mdv-ui';
   const MIN_MEDIA = 96;
   const ACTION_LABELS = /^(讚|赞|like|unlike|收回讚|回覆|回复|reply|comment|留言|轉發|转发|repost|分享|share|傳送|send)$/i;
-  const SKIP_TEXT = /^(翻譯|查看翻譯|translate|see translation|作者|author|已編輯|edited|更多|more|·|•|\d[\d,.]*\s*[萬万kKmM]?|\d+\s*(秒|分鐘?|小時|天|週|周|個月|月|年|[smhdwy]))$/i;
+  const SKIP_TEXT = /^(翻譯|查看翻譯|translate|see translation|作者|author|已編輯|edited|更多|more|返回|back|追蹤|追蹤中|已追蹤|follow|following|檢視活動|view activity|·|•|\d[\d,.]*\s*[萬万kKmM]?|\d+\s*(秒|分鐘?|小時|天|週|周|個月|月|年|[smhdwy]))$/i;
 
   let settings = { ...MDV_DEFAULTS };
   let downloaded = {};
@@ -92,10 +92,10 @@
     const roots = [];
     scope.querySelectorAll(BOUNDARY).forEach((el) => {
       if (isOurs(el)) return;
-      if (!el.querySelector('time[datetime]') || !el.querySelector('a[href*="/post/"]')) return;
+      if (!ownTime(el) || !el.querySelector('a[href*="/post/"]')) return;
       /* 被包在另一則貼文裡的是引用貼文，交給外層處理 */
       const outer = el.parentElement && el.parentElement.closest(BOUNDARY);
-      if (outer && outer.querySelector('time[datetime]') && outer.querySelector('a[href*="/post/"]')) return;
+      if (outer && ownTime(outer) && outer.querySelector('a[href*="/post/"]')) return;
       roots.push(el);
     });
     return roots;
@@ -235,8 +235,8 @@
     return videos;
   }
 
-  function collectPost(root) {
-    const info = postInfo(root);
+  function collectPost(root, overrideInfo = null) {
+    const info = overrideInfo || postInfo(root);
     if (!info) return null;
     return {
       ...info,
@@ -244,6 +244,87 @@
       images: extractImages(root),
       videos: extractVideos(root, info)
     };
+  }
+
+  function parseCurrentPostUrl(href = location.href) {
+    try {
+      const url = new URL(href, location.href);
+      if (!/(^|\.)threads\.(com|net)$/i.test(url.hostname)) return null;
+      const full = parsePostUrl(url.href);
+      if (full) return full;
+      const m = url.pathname.match(/^\/post\/([^/?#]+)/);
+      if (!m) return null;
+      return {
+        author: '',
+        postId: decodeURIComponent(m[1]),
+        url: `https://www.threads.com/post/${m[1]}`
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function matchesAuthor(root, author) {
+    if (!author) return false;
+    const lower = author.toLowerCase();
+    return Array.from(root.querySelectorAll('a[href]')).some((a) => {
+      if (isOurs(a) || isNested(a, root)) return false;
+      const m = (a.getAttribute('href') || '').match(/^\/@([^/?#]+)(?:\/|$)/);
+      return Boolean(m && decodeURIComponent(m[1]).toLowerCase() === lower);
+    });
+  }
+
+  function findFallbackPostRoot(target) {
+    const candidates = Array.from(document.querySelectorAll(BOUNDARY)).filter((el) => {
+      if (isOurs(el) || !ownTime(el)) return false;
+      const outer = el.parentElement && el.parentElement.closest(BOUNDARY);
+      if (outer && !isOurs(outer) && ownTime(outer)) return false;
+      const info = postInfo(el);
+      if (info && info.postId !== target.postId) return false;
+      return true;
+    });
+    if (!candidates.length) return null;
+    return candidates.find((el) => matchesAuthor(el, target.author)) || candidates[0];
+  }
+
+  function extractCurrentPost({ preferSelection = false } = {}) {
+    const target = parseCurrentPostUrl(location.href);
+    if (!target) return { ok: false, error: '目前不是 Threads 單篇貼文頁' };
+
+    if (preferSelection) {
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.toString().trim()) {
+        return { ok: true, hasSelection: true };
+      }
+    }
+
+    const roots = findPostRoots();
+    const matched = roots.find((root) => postInfo(root)?.postId === target.postId);
+    if (matched) {
+      const post = collectPost(matched);
+      if (post) return { ok: true, post };
+    }
+
+    const fallbackRoot = findFallbackPostRoot(target);
+    if (fallbackRoot) {
+      const time = ownTime(fallbackRoot);
+      let author = target.author;
+      if (!author) {
+        const authorLink = Array.from(fallbackRoot.querySelectorAll('a[href^="/@"]'))
+          .find((a) => !isOurs(a) && !isNested(a, fallbackRoot) && !a.getAttribute('href').includes('/post/'));
+        const m = authorLink && authorLink.getAttribute('href').match(/^\/@([^/?#]+)/);
+        if (m) author = decodeURIComponent(m[1]);
+      }
+      const info = {
+        author,
+        postId: target.postId,
+        url: author ? `https://www.threads.com/@${author}/post/${target.postId}` : target.url,
+        published: time ? time.getAttribute('datetime') : ''
+      };
+      return { ok: true, post: collectPost(fallbackRoot, info) };
+    }
+
+    return { ok: false, error: '找不到主貼文' };
   }
 
   /* ---------- 按鈕與選單 ---------- */
@@ -625,8 +706,14 @@
     scan();
   }
 
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (!message || message.type !== 'threads-clip-current') return false;
+    sendResponse(extractCurrentPost({ preferSelection: Boolean(message.preferSelection) }));
+    return false;
+  });
+
   /* 測試用：讓端到端測試可以直接呼叫擷取邏輯 */
-  window.__mdvThreadsDebug = { findPostRoots, collectPost };
+  window.__mdvThreadsDebug = { findPostRoots, collectPost, extractCurrentPost };
 
   init();
 })();
