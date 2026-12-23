@@ -7,7 +7,7 @@ cd tests
 npm init -y && npm i playwright && npx playwright install chromium
 sudo node server.js &        # 需要 443 埠；自簽憑證自動產生於系統暫存目錄（避免 repo 出現 .pem）
 node test.js                 # 結果寫到 report.json，截圖在 shots/
-node test-inbox.js           # Inbox 扁平模式端到端測試
+node test-inbox.js           # 筆記庫格式（程式裡叫 inboxMode）端到端測試
 node unit.js                 # 共用函式單元測試
 ```
 

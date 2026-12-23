@@ -95,7 +95,7 @@ function watchErrors(page, label) {
   // 下載（下載圖片模式）
   await popup.click('#download');
   await popup.waitForFunction(() => /已下載/.test(document.getElementById('status').textContent), null, { timeout: 15000 });
-  let files = await waitForFiles((f) => f.filter((x) => x.includes('/images/')).length >= 4 && f.some((x) => x.endsWith('.md')));
+  let files = await waitForFiles((f) => f.filter((x) => x.includes('/images/')).length >= 5 && f.some((x) => x.endsWith('.md'))); // 4 張圖片＋1 部影片
   const folder = files.find((f) => f.endsWith('.md'))?.split('/').slice(0, 2).join('/');
   check('A14 下載 .md 與 4 張圖片到同一資料夾', files.filter((f) => f.startsWith(`${folder}/images/`) && f.endsWith('.png')).length === 4, files.join('\n'));
   const mdFile = files.find((f) => f.endsWith('.md'));
@@ -104,7 +104,7 @@ function watchErrors(page, label) {
   const imgSize = fs.statSync(path.join(DL, `${folder}/images/001.png`)).size;
   check('A16 圖片檔內容正確', imgSize > 1000, imgSize);
   check('A35 下載模式存下影片並嵌入筆記', files.includes(`${folder}/images/video-001.mp4`) && downloadedMd.includes('![▶ 影片](images/video-001.mp4)'), `${files.join('\n')}\n${downloadedMd}`);
-  check('A17 狀態列顯示下載位置', (await popup.textContent('#status')).includes('下載/Inkjar/'), await popup.textContent('#status'));
+  check('A17 下載後按鈕顯示已下載，並附上下載位置', (await popup.textContent('#downloadLabel')) === '已下載' && (await popup.getAttribute('#download', 'title')).includes('下載/Inkjar/') && (await popup.textContent('#status')).includes('下載/Inkjar/'), await popup.textContent('#status'));
 
   // 保留網址模式
   await popup.selectOption('#imageMode', 'remote');
@@ -238,7 +238,7 @@ function watchErrors(page, label) {
   check('S6 設定頁選中「指定一個資料夾」', await optPage.isChecked('input[name="destination"][value="folder"]'));
   await optPage.screenshot({ path: `${SHOTS}/options-destination.png`, clip: { x: 0, y: 0, width: 1280, height: 640 } });
   popup = await openPopup();
-  check('S7 彈出視窗顯示存到資料夾', (await popup.textContent('#destText')).includes('ObsidianVault') && (await popup.textContent('#downloadLabel')).startsWith('存到資料夾'), await popup.textContent('#destText'));
+  check('S7 彈出視窗顯示存到資料夾', (await popup.textContent('#destText')).includes('ObsidianVault') && (await popup.textContent('#downloadLabel')).startsWith('存入 ObsidianVault/'), await popup.textContent('#destText'));
   await popup.click('#download');
   await popup.waitForFunction(() => /已存到|失敗/.test(document.getElementById('status').textContent), null, { timeout: 20000 });
   const folderStatus = await popup.textContent('#status');

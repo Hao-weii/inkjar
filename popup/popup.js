@@ -7,14 +7,23 @@ const state = {
   settings: null,
   folder: null,
   busy: false,
+  running: '',        // 正在執行的按鈕 id
   blocked: null,
   blockOverride: false,
   notices: []
 };
 
+/* 進度與成功寫在按鈕上，這一行只顯示需要使用者知道或處理的事。
+   announce 的內容畫面上看不到，留給螢幕閱讀器朗讀 */
 function setStatus(text, tone = '') {
   $('status').textContent = text;
   $('status').dataset.tone = tone;
+  $('status').classList.toggle('visually-hidden', !text);
+}
+
+function announce(text) {
+  setStatus(text);
+  $('status').classList.add('visually-hidden');
 }
 
 function send(message) {
@@ -23,11 +32,57 @@ function send(message) {
 
 function setBusy(busy) {
   state.busy = busy;
-  const ready = Boolean(state.clip) && !busy;
   const locked = Boolean(state.blocked?.blocked && !state.blockOverride);
-  $('download').disabled = !ready || locked;
-  $('copy').disabled = !ready;
-  $('save').disabled = !ready;
+  ACTIONS.forEach((id) => {
+    /* 正在執行的按鈕不設 disabled，才不會變淡、也不會丟掉鍵盤焦點；重複點擊由 runAction 擋 */
+    const running = busy && state.running === id;
+    $(id).disabled = !running && (busy || !state.clip || (id === 'download' && locked));
+    $(id).setAttribute('aria-disabled', String(running || $(id).disabled));
+  });
+}
+
+/* ---------- 按鈕狀態 ---------- */
+const ACTIONS = ['download', 'copy', 'save'];
+
+function setAction(id, status, label, detail = '') {
+  $(id).dataset.state = status;
+  $(`${id}Label`).textContent = label;
+  $(id).title = detail;
+}
+
+function idleAction(id) {
+  if (id === 'download') setAction(id, 'idle', downloadLabel(), destText());
+  if (id === 'copy') setAction(id, 'idle', '複製 Markdown');
+  if (id === 'save') setAction(id, 'idle', '收藏');
+}
+
+/* 內容或圖片模式改了，之前的「已存入」就不算數，按鈕回到原本的樣子 */
+function resetActions(ids = ACTIONS) {
+  const targets = ids.filter((id) => id !== state.running);
+  /* 按鈕恢復了，下方對應的錯誤說明也一起收掉 */
+  if (!state.running && targets.some((id) => $(id).dataset.state !== 'idle')) setStatus('');
+  targets.forEach(idleAction);
+}
+
+/* task 回傳 { label, said, detail, note, opened }；要讓使用者看到原因的失敗，用 throw */
+async function runAction(id, { busy, failed }, task) {
+  if (state.busy) return;
+  state.running = id;
+  setAction(id, 'busy', busy);
+  setBusy(true);
+  announce(busy);
+  try {
+    const result = await task();
+    setAction(id, result.opened ? 'opened' : 'done', result.label, result.detail);
+    if (result.note) setStatus(result.note);
+    else announce(result.said || result.label);
+  } catch (error) {
+    setAction(id, 'error', failed);
+    setStatus(error.message || failed, 'error');
+  } finally {
+    state.running = '';
+    setBusy(false);
+  }
 }
 
 function renderBlockAlert() {
@@ -214,37 +269,47 @@ function selectTab(which) {
 }
 
 /* ---------- 按鈕文字與存放位置 ---------- */
-function updateDownloadLabel() {
+function downloadLabel() {
   const mode = currentMode();
   const images = mdvExtractImageUrls($('markdown').value).length;
   const videos = mdvExtractVideoUrls($('markdown').value).length;
   const media = [images && `${images} 張圖片`, videos && `${videos} 部影片`].filter(Boolean).join('、');
   const dest = state.settings?.destination;
-  let label = '下載 Markdown';
   if (dest === 'folder') {
-    if (state.settings?.inboxMode && state.folder?.name) {
-      label = mode === 'download' && media
-        ? `存入 ${state.folder.name}/（含 ${media}）`
-        : `存入 ${state.folder.name}/`;
-    } else {
-      label = mode === 'download' && media ? `存到資料夾（含 ${media}）` : '存到資料夾';
-    }
-  } else if (state.settings?.packAsZip || (dest === 'ask' && mode === 'download' && media)) {
-    label = '下載 ZIP';
-  } else if (mode === 'download' && media) {
-    label = `下載 .md 與 ${media}`;
+    const label = state.folder ? `存入 ${state.folder.name}/` : '存到資料夾';
+    return mode === 'download' && media ? `${label}（含 ${media}）` : label;
   }
-  $('downloadLabel').textContent = label;
+  if (state.settings?.packAsZip || (dest === 'ask' && mode === 'download' && media)) return '下載 ZIP';
+  if (mode === 'download' && media) return `下載 .md 與 ${media}`;
+  return '下載 Markdown';
 }
 
-function updateDestText() {
+function destText() {
   const s = state.settings;
-  let text = `存到 下載 / ${s.rootFolder}`;
-  if (s.destination === 'ask') text = '每次下載時選擇存放位置';
-  if (s.destination === 'folder') text = state.folder ? `存到 ${state.folder.name}` : '尚未選擇資料夾';
-  if (s.inboxMode) text = `${text}（Inbox 扁平模式）`;
-  $('destText').textContent = text;
-  $('inboxBadge').hidden = !s.inboxMode;
+  if (s.destination === 'ask') return '每次下載時選擇存放位置';
+  if (s.destination === 'folder') return state.folder ? `會存到「${state.folder.name}」資料夾` : '還沒選擇要存的資料夾';
+  return `會存到「下載/${s.rootFolder}」`;
+}
+
+/* 存放位置那一列只在還沒存過時出現，換了位置會再出現一次；平常要改就從右上角的設定進去 */
+const DEST_CONFIRMED_KEY = 'mdvDestConfirmed'; // 僅存於 chrome.storage.local，資料夾授權本來就不跨裝置
+
+function destSignature() {
+  const s = state.settings;
+  if (s.destination === 'folder') return `folder:${state.folder?.name || ''}`;
+  return s.destination === 'ask' ? 'ask' : `downloads:${s.rootFolder}`;
+}
+
+async function renderDestRow() {
+  const missing = state.settings.destination === 'folder' && !state.folder;
+  const { [DEST_CONFIRMED_KEY]: confirmed } = await chrome.storage.local.get(DEST_CONFIRMED_KEY);
+  $('destText').textContent = destText();
+  $('changeDest').textContent = missing ? '選擇資料夾' : '更改';
+  $('destRow').hidden = !missing && confirmed === destSignature();
+}
+
+function confirmDest() {
+  return chrome.storage.local.set({ [DEST_CONFIRMED_KEY]: destSignature() });
 }
 
 async function updateModeHint() {
@@ -281,6 +346,7 @@ function syncTitle(newTitle) {
   textarea.value = md;
   state.clip.title = newTitle;
   $('title').title = newTitle;
+  resetActions();
   renderPreview();
 }
 
@@ -383,7 +449,7 @@ async function clip({ preferSelection }) {
   $('markdown').value = result.composedMarkdown || mdvComposeDocument(result, state.settings);
   $('scopeRow').hidden = !result.usedSelection;
   updateMeta();
-  updateDownloadLabel();
+  resetActions();
   renderPreview();
   await runClipChecks(result);
   setBusy(false);
@@ -398,100 +464,105 @@ function currentClip() {
   return { ...state.clip, title: $('title').value.trim() || state.clip.title };
 }
 
+function must(result, fallback) {
+  if (!result.ok) throw new Error(result.error || fallback);
+  return result;
+}
+
 async function downloadToFolder() {
-  if (!state.folder) {
-    setStatus('還沒選擇要存的資料夾，請按「更改」到設定頁選擇。', 'error');
-    return;
-  }
+  if (!state.folder) throw new Error('還沒選擇要存的資料夾，請按「選擇資料夾」。');
   /* 這裡是使用者點擊後，可以跳出授權 */
   const allowed = await mdvEnsureFolderPermission(state.folder, true);
-  if (!allowed) {
-    setStatus(`沒有「${state.folder.name}」的寫入權限，請再按一次並選擇允許。`, 'error');
-    return;
-  }
-  setStatus('正在準備檔案…');
-  const result = await send({ type: 'export-web', clip: currentClip(), markdown: $('markdown').value, mode: currentMode(), target: 'folder' });
-  if (!result.ok) { setStatus(result.error || '儲存失敗', 'error'); return; }
+  if (!allowed) throw new Error(`沒有「${state.folder.name}」的寫入權限，請再按一次並選擇允許。`);
+  const result = must(await send({ type: 'export-web', clip: currentClip(), markdown: $('markdown').value, mode: currentMode(), target: 'folder' }), '儲存失敗');
+  let path;
   try {
-    const path = await mdvWriteBundleToFolder(state.folder, result.bundle);
-    const clipData = currentClip();
-    await send({ type: 'record-clipped', url: clipData.url, title: clipData.title });
-    const missed = (result.failed?.length || 0) + result.bundle.failed.length;
-    const failed = missed ? `，${missed} 個檔案保留原網址` : '';
-    setStatus(`已存到「${path}」${failed}`, failed ? '' : 'ok');
+    path = await mdvWriteBundleToFolder(state.folder, result.bundle);
   } catch (error) {
-    setStatus(`寫入資料夾失敗：${error.message}`, 'error');
+    throw new Error(`寫入資料夾失敗：${error.message}`);
   }
+  const clipData = currentClip();
+  /* 檔案已經寫好了，記錄失敗只影響下次的重複提醒，不算存檔失敗 */
+  await send({ type: 'record-clipped', url: clipData.url, title: clipData.title }).catch(() => {});
+  const missed = (result.failed?.length || 0) + result.bundle.failed.length;
+  return {
+    label: `已存入 ${state.folder.name}/`,
+    said: `已存到「${path}」`,
+    detail: path,
+    note: missed ? `${missed} 個檔案抓不到，已保留原網址。` : ''
+  };
 }
 
-async function onDownload() {
-  setBusy(true);
-  try {
-    if (state.settings.destination === 'folder') {
-      await downloadToFolder();
-      return;
-    }
-    setStatus('正在準備檔案…');
-    const result = await send({ type: 'export-web', clip: currentClip(), markdown: $('markdown').value, mode: currentMode() });
-    if (!result.ok) { setStatus(result.error || '下載失敗', 'error'); return; }
-    const failed = result.failed?.length ? `，${result.failed.length} 個檔案沒抓到` : '';
-    if (result.asked) {
-      setStatus(`已開啟另存新檔視窗${result.zip ? '（圖片一起打包成 ZIP）' : ''}${failed}`, failed ? '' : 'ok');
-    } else {
-      const where = result.zip
-        ? `${state.settings.rootFolder}/${result.name}.zip`
-        : (state.settings.inboxMode ? `${state.settings.rootFolder}/${result.name}.md` : `${state.settings.rootFolder}/${result.name}`);
-      setStatus(`已下載到「下載/${where}」${failed}`, failed ? '' : 'ok');
-    }
-  } finally {
-    setBusy(false);
-  }
+async function downloadToBrowser() {
+  const result = must(await send({ type: 'export-web', clip: currentClip(), markdown: $('markdown').value, mode: currentMode() }), '下載失敗');
+  const note = result.failed?.length ? `${result.failed.length} 個檔案沒抓到。` : '';
+  if (result.asked) return { label: '已開啟另存新檔視窗', opened: true, note };
+  const { rootFolder, inboxMode } = state.settings;
+  const file = result.zip ? `${result.name}.zip` : (inboxMode ? `${result.name}.md` : result.name);
+  const path = `下載/${rootFolder}/${file}`;
+  return { label: '已下載', said: `已下載到「${path}」`, detail: path, note };
 }
 
-async function onCopy() {
-  setBusy(true);
-  let text = $('markdown').value;
-  let note = '';
-  if (currentMode() === 'base64') {
-    setStatus('正在嵌入圖片…');
-    const rendered = await send({ type: 'render', markdown: text, mode: 'base64' });
-    if (rendered.ok) {
-      text = rendered.markdown;
-      if (rendered.failed?.length) note = `，${rendered.failed.length} 張圖片保留網址`;
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(text);
-    setStatus(`已複製 Markdown${note}`, 'ok');
-  } catch {
-    setStatus('無法寫入剪貼簿，請到 Markdown 分頁手動複製', 'error');
-  }
-  setBusy(false);
+function onDownload() {
+  const toFolder = state.settings.destination === 'folder';
+  const labels = toFolder
+    ? { busy: '正在存入…', failed: '沒有存成功，再試一次' }
+    : { busy: '正在準備下載…', failed: '沒有下載成功，再試一次' };
+  return runAction('download', labels, async () => {
+    const result = toFolder ? await downloadToFolder() : await downloadToBrowser();
+    await confirmDest().catch(() => {});
+    return result;
+  });
 }
 
-async function onSave() {
-  setBusy(true);
-  setStatus('正在存入收藏庫…');
-  const result = await send({ type: 'save-web', clip: currentClip(), markdown: $('markdown').value });
-  setBusy(false);
-  if (!result.ok) { setStatus(result.error || '收藏失敗', 'error'); return; }
-  const images = result.imageCount ? `，離線保存 ${result.cached}/${result.imageCount} 張圖片` : '';
-  setStatus(`${result.updated ? '已更新收藏' : '已存入收藏庫'}${images}`, 'ok');
+function onCopy() {
+  const embed = currentMode() === 'base64';
+  return runAction('copy', { busy: embed ? '正在嵌入圖片…' : '正在複製…', failed: '複製失敗' }, async () => {
+    let text = $('markdown').value;
+    let note = '';
+    if (embed) {
+      const rendered = await send({ type: 'render', markdown: text, mode: 'base64' });
+      if (rendered.ok) {
+        text = rendered.markdown;
+        if (rendered.failed?.length) note = `${rendered.failed.length} 張圖片沒嵌入，已保留網址。`;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      throw new Error('無法寫入剪貼簿，請到 Markdown 分頁手動複製。');
+    }
+    return { label: '已複製', said: '已複製 Markdown', note };
+  });
+}
+
+function onSave() {
+  return runAction('save', { busy: '正在收藏…', failed: '收藏失敗' }, async () => {
+    const result = must(await send({ type: 'save-web', clip: currentClip(), markdown: $('markdown').value }), '收藏失敗');
+    const { imageCount = 0, cached = 0 } = result;
+    const images = imageCount ? `，離線保存 ${cached}/${imageCount} 張圖片` : '';
+    return {
+      label: result.updated ? '已更新收藏' : '已收藏',
+      said: `${result.updated ? '已更新收藏' : '已存入收藏庫'}${images}`,
+      note: state.settings.vaultCacheImages && cached < imageCount ? `${imageCount - cached} 張圖片沒有離線保存，之後可能看不到。` : ''
+    };
+  });
 }
 
 async function init() {
   state.settings = await mdvGetSettings();
   state.folder = state.settings.destination === 'folder' ? await mdvGetFolder() : null;
   $('imageMode').value = state.settings.inboxMode ? state.settings.inboxImageMode : state.settings.imageMode;
-  updateDestText();
+  idleAction('download');
+  renderDestRow();
   updateModeHint();
 
   $('imageMode').addEventListener('change', async () => {
-    /* Inbox 模式分開記，切回一般模式時原本的選擇還在 */
+    /* 筆記庫格式分開記，切回一般模式時原本的選擇還在 */
     const key = state.settings.inboxMode ? 'inboxImageMode' : 'imageMode';
     state.settings[key] = currentMode();
     await chrome.storage.sync.set({ [key]: currentMode() });
-    updateDownloadLabel();
+    resetActions(['download', 'copy']);
     updateModeHint();
   });
   $('blockOverride').addEventListener('change', () => {
@@ -500,7 +571,9 @@ async function init() {
   });
   $('tabPreview').addEventListener('click', () => selectTab('preview'));
   $('tabMarkdown').addEventListener('click', () => selectTab('markdown'));
-  $('markdown').addEventListener('input', () => { updateMeta(); updateDownloadLabel(); scheduleRender(); });
+  $('markdown').addEventListener('input', () => { updateMeta(); resetActions(); scheduleRender(); });
+  /* 打字當下就恢復按鈕；等到離開欄位才做的話，錯誤說明收掉會讓按鈕在按下的瞬間移位 */
+  $('title').addEventListener('input', () => resetActions());
   $('title').addEventListener('change', () => { if (state.clip) syncTitle($('title').value.trim() || state.clip.title); });
   $('title').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.currentTarget.blur(); });
   $('download').addEventListener('click', onDownload);
