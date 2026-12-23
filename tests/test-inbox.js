@@ -72,7 +72,7 @@ function watchErrors(page, label) {
   check('I4 inboxMode 預設圖片模式為 remote 且不覆寫儲存設定',
     (await popup.inputValue('#imageMode')) === 'remote'
     && (await sw.evaluate(() => chrome.storage.sync.get('imageMode'))).imageMode === 'download');
-  check('I5 #destText 顯示 Inbox 扁平模式', (await popup.textContent('#destText')).includes('Inbox 扁平模式'), await popup.textContent('#destText'));
+  check('I5 還沒存過檔時顯示存放位置，且不出現「扁平模式」', await popup.isVisible('#destRow') && (await popup.textContent('#destText')) === '會存到「下載/Inkjar」' && !(await popup.textContent('body')).includes('扁平'), await popup.textContent('#destText'));
   check('I6 frontmatter 為精確 7 欄（JSON-LD author/datePublished）',
     JSON.stringify(fmKeys) === JSON.stringify(['type', 'via', 'title', 'url', 'author', 'published', 'fetched'])
     && fmMatch[1].includes('type: clipping')
@@ -105,6 +105,7 @@ function watchErrors(page, label) {
 
   /* 3. Duplicate clip detection from mdvClippedUrls */
   popup = await openPopupFor(embedTabId);
+  check('I45 存過一次後不再顯示存放位置', await popup.isHidden('#destRow'));
   const dupNotice = await popup.textContent('#noticeList');
   check('I11 重複剪藏提醒（mdvClippedUrls）', dupNotice.includes(`曾於 ${today} 剪藏過`), dupNotice);
   await popup.close();
@@ -556,25 +557,148 @@ function watchErrors(page, label) {
     JSON.stringify({ titleInfo, updatedTooltip }));
   await popup.close();
 
-  /* 22. #inboxBadge visibility & folder button label */
+  /* 22. Folder button label */
   await setSettings({ inboxMode: true, destination: 'folder', imageMode: 'remote' });
   popup = await openPopupFor(embedTabId);
-  const badgeShown = await popup.isVisible('#inboxBadge');
   const folderBtnLabel = (await popup.textContent('#downloadLabel')).trim();
   await popup.close();
 
   await setSettings({ inboxMode: false, destination: 'folder', imageMode: 'remote' });
   popup = await openPopupFor(embedTabId);
-  const badgeHidden = await popup.isHidden('#inboxBadge');
   const legacyFolderLabel = (await popup.textContent('#downloadLabel')).trim();
   await popup.close();
 
-  check('I42 inboxMode 顯示 #inboxBadge 與存入資料夾名主按鈕，關閉時隱藏',
-    badgeShown
-    && folderBtnLabel === '存入 InboxVault/'
-    && badgeHidden
-    && legacyFolderLabel === '存到資料夾',
-    JSON.stringify({ badgeShown, folderBtnLabel, badgeHidden, legacyFolderLabel }));
+  check('I42 主按鈕寫出資料夾名稱，不分是否使用筆記庫格式',
+    folderBtnLabel === '存入 InboxVault/' && legacyFolderLabel === '存入 InboxVault/',
+    JSON.stringify({ folderBtnLabel, legacyFolderLabel }));
+
+  /* 22b. 按鈕狀態：進度、完成、失敗都在按鈕上，下方文字只在需要處理時出現 */
+  const ui = (p) => p.evaluate(() => {
+    const status = document.getElementById('status');
+    const read = (id) => {
+      const el = document.getElementById(id);
+      return {
+        state: el.dataset.state,
+        label: document.getElementById(`${id}Label`).textContent,
+        disabled: el.disabled,
+        opacity: getComputedStyle(el).opacity,
+        title: el.title
+      };
+    };
+    return {
+      download: read('download'), copy: read('copy'), save: read('save'),
+      status: status.textContent,
+      statusShown: status.getBoundingClientRect().height > 4,
+      focus: document.activeElement?.id
+    };
+  });
+  /* 攔住彈出視窗送出的訊息：hold 讓它停在進行中，fake 直接換掉回應 */
+  const intercept = (p) => p.evaluate(() => {
+    const original = chrome.runtime.sendMessage.bind(chrome.runtime);
+    window.__fake = {};
+    chrome.runtime.sendMessage = async (message) => {
+      const fake = window.__fake[message.type];
+      if (fake === 'hold') await new Promise((resolve) => { window.__release = resolve; });
+      if (fake === 'throw') throw new Error('背景程式沒有回應');
+      if (fake && typeof fake === 'object') return fake;
+      return original(message);
+    };
+  });
+  const waitState = (p, id, value) => p.waitForFunction(([i, v]) => document.getElementById(i).dataset.state === v, [id, value], { timeout: 15000 });
+
+  await setSettings({ inboxMode: true, destination: 'folder', inboxImageMode: 'remote' });
+  popup = await openPopupFor(embedTabId);
+  await intercept(popup);
+  await popup.evaluate(() => { window.__fake['export-web'] = 'hold'; });
+  await popup.click('#download');
+  await waitState(popup, 'download', 'busy');
+  await popup.waitForFunction(() => window.__release);
+  await sleep(250);
+  const busyUi = await ui(popup);
+  check('I46 存檔中：按鈕顯示進度、維持原色，其他按鈕停用，下方沒有文字',
+    busyUi.download.label === '正在存入…' && busyUi.download.opacity === '1' && busyUi.focus === 'download'
+    && busyUi.copy.disabled && busyUi.save.disabled && !busyUi.statusShown,
+    JSON.stringify(busyUi));
+  await popup.evaluate(() => { window.__fake = {}; window.__release(); });
+  await waitState(popup, 'download', 'done');
+  const doneUi = await ui(popup);
+  check('I47 存好後：按鈕顯示已存入，路徑放在滑鼠提示，下方沒有文字',
+    doneUi.download.label === '已存入 InboxVault/' && doneUi.download.title.startsWith('InboxVault/') && doneUi.download.title.endsWith('.md')
+    && !doneUi.download.disabled && !doneUi.statusShown && doneUi.status.includes('已存到「InboxVault/'),
+    JSON.stringify(doneUi));
+  await popup.selectOption('#imageMode', 'base64');
+  const modeUi = await ui(popup);
+  check('I48 改圖片模式後按鈕回到可以存檔的樣子', modeUi.download.state === 'idle' && modeUi.download.label === '存入 InboxVault/', JSON.stringify(modeUi));
+  await popup.selectOption('#imageMode', 'remote');
+
+  await popup.click('#copy');
+  await waitState(popup, 'copy', 'done');
+  await popup.click('#save');
+  await waitState(popup, 'save', 'done');
+  const bothUi = await ui(popup);
+  check('I49 複製與收藏的結果也在各自的按鈕上',
+    bothUi.copy.label === '已複製' && /^已(收藏|更新收藏)$/.test(bothUi.save.label), JSON.stringify(bothUi));
+  await popup.fill('#title', '改過的標題');
+  await popup.press('#title', 'Tab');
+  const editedUi = await ui(popup);
+  check('I50 改標題後三顆按鈕都恢復',
+    ['download', 'copy', 'save'].every((id) => editedUi[id].state === 'idle'), JSON.stringify(editedUi));
+
+  await popup.evaluate(() => { window.__fake['export-web'] = { ok: false, error: '測試錯誤原因' }; });
+  await popup.click('#download');
+  await waitState(popup, 'download', 'error');
+  const errorUi = await ui(popup);
+  check('I51 失敗時按鈕可以再試一次，下方說明原因',
+    errorUi.download.label === '沒有存成功，再試一次' && !errorUi.download.disabled && errorUi.statusShown && errorUi.status === '測試錯誤原因',
+    JSON.stringify(errorUi));
+  /* 改完標題不離開欄位，直接按按鈕：錯誤說明收掉時按鈕不能從游標下跑掉 */
+  await popup.evaluate(() => { window.__fake = {}; });
+  await popup.fill('#title', '失敗後改標題');
+  await popup.click('#download');
+  const retried = await waitState(popup, 'download', 'done').then(() => true, () => false);
+  check('I57 失敗後改標題直接再按一次，按得到也存得成功', retried, JSON.stringify(await ui(popup)));
+  await popup.evaluate(() => { window.__fake['export-web'] = { ok: false, error: '測試錯誤原因' }; });
+  await popup.click('#download');
+  await waitState(popup, 'download', 'error');
+  await popup.selectOption('#imageMode', 'base64');
+  const recoveredUi = await ui(popup);
+  check('I56 失敗後改了圖片模式，按鈕恢復，錯誤說明也收掉',
+    recoveredUi.download.state === 'idle' && !recoveredUi.statusShown, JSON.stringify(recoveredUi));
+  await popup.selectOption('#imageMode', 'remote');
+  await popup.evaluate(() => { window.__fake = { 'save-web': 'throw' }; });
+  await popup.click('#save');
+  await waitState(popup, 'save', 'error');
+  const throwUi = await ui(popup);
+  check('I52 背景沒回應時按鈕不會卡在進行中',
+    throwUi.save.label === '收藏失敗' && !throwUi.save.disabled && !throwUi.download.disabled && throwUi.statusShown, JSON.stringify(throwUi));
+  await popup.evaluate(() => {
+    window.__fake = { 'export-web': { ok: true, name: 'partial', failed: ['a', 'b'], bundle: { dirName: '', mdName: 'partial.md', markdown: '# partial', files: [] } } };
+  });
+  await popup.click('#download');
+  await waitState(popup, 'download', 'done');
+  const partialUi = await ui(popup);
+  check('I53 部分檔案抓不到時，按鈕顯示已存入，下方說明少了什麼',
+    partialUi.download.label === '已存入 InboxVault/' && partialUi.statusShown && partialUi.status === '2 個檔案抓不到，已保留原網址。',
+    JSON.stringify(partialUi));
+  await popup.close();
+
+  /* 22c. 換了存放位置、或還沒選資料夾時，存放位置那一列會再出現 */
+  await setSettings({ destination: 'downloads', rootFolder: 'Other' });
+  popup = await openPopupFor(embedTabId);
+  check('I54 換存放位置後再顯示一次', await popup.isVisible('#destRow') && (await popup.textContent('#destText')).includes('下載/Other'), await popup.textContent('#destText'));
+  await popup.evaluate(() => mdvSetFolder(null));
+  await popup.close();
+  await setSettings({ destination: 'folder', rootFolder: 'Inkjar' });
+  popup = await openPopupFor(embedTabId);
+  await popup.click('#download');
+  await waitState(popup, 'download', 'error');
+  const missingUi = await ui(popup);
+  check('I55 還沒選資料夾時顯示「選擇資料夾」，按下存檔會說明原因',
+    await popup.isVisible('#destRow') && (await popup.textContent('#changeDest')) === '選擇資料夾'
+    && missingUi.statusShown && missingUi.status.includes('選擇資料夾'),
+    JSON.stringify(missingUi));
+  await popup.close();
+  await setSettings({ inboxMode: false });
 
   /* 23. Options page overridden rows visual state */
   const optCheck = await ctx.newPage();
@@ -607,7 +731,7 @@ function watchErrors(page, label) {
 
   check('I43 設定頁切換 inboxMode 即時更新 3 個被接管列的淡化與標籤（不禁用輸入）',
     offState.every((r) => !r.overridden && !r.badgeVisible && !r.disabled)
-    && onState.every((r) => r.overridden && r.badgeVisible && r.badgeText === '由 Inbox 模式接管' && !r.disabled)
+    && onState.every((r) => r.overridden && r.badgeVisible && r.badgeText === '由筆記庫格式決定' && !r.disabled)
     && offAgain.every((r) => !r.overridden && !r.badgeVisible && !r.disabled),
     JSON.stringify({ offState, onState, offAgain }));
 

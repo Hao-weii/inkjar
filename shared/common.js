@@ -3,7 +3,7 @@
 
 const MDV_DEFAULTS = Object.freeze({
   imageMode: 'download',      // 'remote' 保留網址 | 'download' 下載到資料夾 | 'base64' 嵌入
-  inboxImageMode: 'remote',   // Inbox 扁平模式另外記的圖片模式
+  inboxImageMode: 'remote',   // 筆記庫格式另外記的圖片模式
   destination: 'downloads',   // 'downloads' 下載資料夾 | 'ask' 每次詢問 | 'folder' 指定資料夾
   rootFolder: 'Inkjar',       // 下載資料夾（在瀏覽器下載資料夾底下）
   imageFolder: 'images',      // 圖片子資料夾名稱
@@ -11,7 +11,7 @@ const MDV_DEFAULTS = Object.freeze({
   frontMatter: true,          // 檔案開頭加 YAML front matter
   preferSelection: true,      // 有選取文字時只轉換選取範圍
   packAsZip: false,           // 下載時打包成單一 ZIP
-  inboxMode: false,           // Inbox 扁平模式（YYYY-MM-DD 標題.md、保留圖片網址、7 欄 front matter）
+  inboxMode: false,           // 介面上叫「筆記庫格式」（YYYY-MM-DD 標題.md、保留圖片網址、7 欄 front matter）
   webNameTemplate: '{title}',
   threadsButtons: true,       // 在 Threads 貼文顯示下載按鈕
   threadsNameTemplate: '{author}_{date}_{postId}',

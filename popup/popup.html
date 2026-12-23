@@ -7,12 +7,15 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
+  <svg hidden aria-hidden="true">
+    <symbol id="iconBusy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 4a8 8 0 1 1-8 8"/></symbol>
+    <symbol id="iconDone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  </svg>
   <header class="top">
     <img src="../icons/icon-32.png" alt="" width="24" height="24">
     <span class="wordmark brand-name">Inkjar</span>
-    <span class="chip inbox-badge" id="inboxBadge" hidden>Inbox</span>
     <button class="btn btn-ghost top-link" id="openVault" type="button">收藏庫</button>
-    <button class="icon-btn" id="openOptions" type="button" aria-label="設定" title="設定">
+    <button class="icon-btn" id="openOptions" type="button" aria-label="設定" title="設定（存放位置、檔名、圖片）">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
     </button>
   </header>
@@ -62,21 +65,28 @@
         </select>
       </label>
       <p class="hint" id="modeHint" hidden></p>
-      <button class="btn btn-primary main-btn" id="download" type="button" disabled>
-        <span id="downloadLabel">下載 Markdown</span>
+      <button class="btn btn-primary main-btn action" id="download" type="button" data-state="idle" disabled>
+        <svg class="when-busy" aria-hidden="true"><use href="#iconBusy"/></svg>
+        <svg class="when-done" aria-hidden="true"><use href="#iconDone"/></svg>
+        <span class="action-label" id="downloadLabel">下載 Markdown</span>
       </button>
       <div class="row2">
-        <button class="btn" id="copy" type="button" disabled>複製 Markdown</button>
-        <button class="btn" id="save" type="button" disabled>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>
-          收藏
+        <button class="btn action" id="copy" type="button" data-state="idle" disabled>
+          <svg class="when-busy" aria-hidden="true"><use href="#iconBusy"/></svg>
+          <svg class="when-done" aria-hidden="true"><use href="#iconDone"/></svg>
+          <span class="action-label" id="copyLabel">複製 Markdown</span>
+        </button>
+        <button class="btn action" id="save" type="button" data-state="idle" disabled>
+          <svg class="when-busy" aria-hidden="true"><use href="#iconBusy"/></svg>
+          <svg class="bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg>
+          <span class="action-label" id="saveLabel">收藏</span>
         </button>
       </div>
-      <p class="dest">
-        <span id="destText">存到 下載 / Inkjar</span>
+      <p class="dest" id="destRow" hidden>
+        <span id="destText"></span>
         <button class="link-btn" id="changeDest" type="button">更改</button>
       </p>
-      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <p class="status visually-hidden" id="status" role="status" aria-live="polite"></p>
     </section>
   </main>
 

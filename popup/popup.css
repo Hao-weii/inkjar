@@ -17,15 +17,6 @@ body {
   padding: 6px 10px 2px 16px;
 }
 .brand-name { font-size: 19px; }
-.inbox-badge {
-  padding: 1px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--primary);
-  background: color-mix(in srgb, var(--tint) 70%, var(--card));
-  border: 1px solid var(--line);
-  line-height: 1.5;
-}
 .top-link { margin-left: auto; min-height: 32px; padding: 0 12px; font-size: 13px; }
 .top .icon-btn { width: 32px; height: 32px; }
 
@@ -227,6 +218,28 @@ main[aria-busy="true"] .content { opacity: .55; }
 .main-btn { min-height: 38px; font-size: 15px; }
 .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .row2 .btn { min-height: 34px; }
+
+/* 動作按鈕：進度與結果直接寫在按鈕上（data-state：idle、busy、done、error） */
+.action { min-width: 0; }
+.action-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.action .when-busy, .action .when-done { display: none; }
+.action[data-state="busy"] { cursor: progress; }
+.action[data-state="busy"] .when-busy { display: block; animation: action-spin .8s linear infinite; }
+.action[data-state="busy"] .bookmark { display: none; }
+.action[data-state="done"] .when-done {
+  display: block;
+  stroke-dasharray: 1;
+  animation: action-check .28s ease-out;
+}
+.action[data-state="done"] .bookmark { fill: currentColor; }
+.action[data-state="error"] {
+  border-color: var(--alert);
+  background: var(--alert-tint);
+  color: var(--alert);
+}
+@keyframes action-spin { to { transform: rotate(1turn); } }
+@keyframes action-check { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
 .dest {
   display: flex;
   align-items: center;
@@ -235,6 +248,6 @@ main[aria-busy="true"] .content { opacity: .55; }
   font-size: 12px;
   color: var(--muted);
 }
-.dest .link-btn { margin-left: auto; font-size: 12px; }
+.dest > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dest .link-btn { flex: none; margin-left: auto; font-size: 12px; }
 .status { margin: 0; min-height: 0; }
-.status:empty { display: none; }

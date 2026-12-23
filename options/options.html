@@ -58,7 +58,7 @@
       <h2 id="g-download">下載</h2>
       <div class="row" data-inbox-override>
         <div class="row-text">
-          <span class="row-title">圖片預設處理方式 <span class="chip override-badge" hidden>由 Inbox 模式接管</span></span>
+          <span class="row-title">圖片預設處理方式 <span class="chip override-badge" hidden>由筆記庫格式決定</span></span>
           <span class="muted">彈出視窗裡也可以每次切換。</span>
         </div>
         <select class="field narrow" id="imageMode">
@@ -75,7 +75,7 @@
       </div>
       <label class="row" data-inbox-override>
         <span class="row-text">
-          <span class="row-title">每次轉換各自一個資料夾 <span class="chip override-badge" hidden>由 Inbox 模式接管</span></span>
+          <span class="row-title">每次轉換各自一個資料夾 <span class="chip override-badge" hidden>由筆記庫格式決定</span></span>
           <span class="muted">關閉時 .md 直接放在存放位置，圖片放在「檔名_files」。</span>
         </span>
         <input class="switch" id="perClipFolder" type="checkbox">
@@ -106,7 +106,7 @@
       </label>
       <div class="row" data-inbox-override>
         <label class="row-text" for="webNameTemplate">
-          <span class="row-title">網頁檔名 <span class="chip override-badge" hidden>由 Inbox 模式接管</span></span>
+          <span class="row-title">網頁檔名 <span class="chip override-badge" hidden>由筆記庫格式決定</span></span>
           <span class="muted">可用 {title} {site} {date} {today} {time}</span>
         </label>
         <input class="field narrow" id="webNameTemplate" type="text" spellcheck="false">
@@ -114,18 +114,19 @@
     </section>
 
     <section class="group card" id="inbox" aria-labelledby="g-inbox">
-      <h2 id="g-inbox">Inbox 扁平模式</h2>
+      <h2 id="g-inbox">筆記庫格式</h2>
       <label class="row">
         <span class="row-text">
-          <span class="row-title">啟用 Inbox 扁平模式</span>
-          <span class="muted">啟用後扁平輸出 YYYY-MM-DD 標題.md、預設保留遠端圖片網址（在彈出視窗改選後會記住）、輸出 7 欄標準 front matter（type、via、title、url、author、published、fetched），適合搭配「指定資料夾」寫入筆記庫的 inbox/。</span>
+          <span class="row-title">存成筆記庫格式</span>
+          <span class="muted">適合把文章收進 Obsidian 這類筆記庫。每篇直接放在存放位置，不另開子資料夾，檔名會加上日期，例如「2026-01-31 文章標題.md」。</span>
+          <span class="muted">圖片預設保留原始網址，在彈出視窗改選後會記住。front matter 的欄位是 type、via、title、url、author、published、fetched。</span>
         </span>
         <input class="switch" id="inboxMode" type="checkbox">
       </label>
       <div class="row row-stack">
         <label class="row-text" for="blockedDomains">
           <span class="row-title">內網防誤存</span>
-          <span class="muted">Inbox 模式下預設會擋下私有 IP 與本機位址（10.x、172.16-31.x、192.168.x、localhost、.local、.internal）。</span>
+          <span class="muted">使用筆記庫格式時，預設會擋下私有 IP 與本機位址（10.x、172.16-31.x、192.168.x、localhost、.local、.internal）。</span>
           <span class="muted">下方可選填自訂封鎖網域（每行一個，可用 # 註解），只存在這台電腦本機，不會跨裝置同步。</span>
         </label>
         <textarea class="field domains-input" id="blockedDomains" rows="4" spellcheck="false" placeholder="例如：&#10;internal.example&#10;wiki.example.org"></textarea>
